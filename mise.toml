@@ -40,7 +40,7 @@ git hook list pre-push 2>/dev/null | grep -qx secrets-push-scan || echo "warning
 # `upstream:pin-check` in CI says when the tasks on `main` differ from the pin's.
 [task_config]
 includes = [
-  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=e4ebf22840d620ef3aa024fdc2ea8ab0a6cde384",
+  "git::https://github.com/irisTa56/dotfiles.git//tasks?ref=1fa960fcd68ee4fcf7fc07c3e442fc9991f09f2f",
 ]
 
 # `**`, not `*`: mise's `*` matches a single task segment, so `qa:*` would leave
