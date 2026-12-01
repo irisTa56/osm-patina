@@ -25,8 +25,14 @@
 
 ## Decision
 
-`Cargo.toml` writes none of the lints `lints/lints.toml` marks as fitting a library, which leaves four of them off and `missing_panics_doc` and `missing_errors_doc` on through `pedantic`; it sets each other lint of that file at the stricter of its level there and its default, and writes no line that leaves a lint at the level its default or a group set above it already gives; `clippy.toml` takes the settings of `lints/clippy.toml` that act on a lint `Cargo.toml` turns on.
-A marker beside each pins its upstream file at the commit it was taken from, so `upstream:pin-check` reports a change to either file, and not to the rest of `lints/`, and the pull request it opens is where the change is taken into this repository's files by hand, by the same rule, with the code changed to meet it.
+The lints are taken from the upstream files by these rules:
+
+- `Cargo.toml` writes none of the lints `lints/lints.toml` marks as fitting a library, which leaves four of them off and `missing_panics_doc` and `missing_errors_doc` on through `pedantic`.
+- It sets each other lint of that file at the stricter of its level there and its default.
+- It writes no line that leaves a lint at the level its default or a group set above it already gives.
+- `clippy.toml` takes the settings of `lints/clippy.toml` that act on a lint `Cargo.toml` turns on.
+
+A marker beside each pins its upstream file at the commit it was taken from, so `upstream:pin-check` reports a change to either file, and not to the rest of `lints/`, and the pull request it opens is where the change is taken into this repository's files by hand, by the same rules, with the code changed to meet it.
 `Cargo.toml` adds one lint of its own, which the pin does not watch: cargo's `unused_dependencies`, at `deny`, since `-D warnings` in `qa:rust:clippy` reaches rustc's and clippy's lints and leaves a lint of cargo's a warning that passes; at `deny` it fails every cargo build, not the gate alone, so a crate is added in the commit that first uses it (a run of cargo 1.100.0, 2026-12-02).
 
 ## Rejected alternatives
