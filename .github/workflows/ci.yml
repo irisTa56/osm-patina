@@ -129,8 +129,8 @@ jobs:
         with:
           cache: false # as in `markdown-lint`
           install_args: rust cargo-deny
-      # Keeps the dependencies' build between runs, so a run rebuilds this
-      # crate alone. After mise has installed Rust, since the cache's key takes in the
+      # Keeps the dependencies' build between runs, so a run rebuilds this crate
+      # alone. After mise has installed Rust, since the cache's key takes in the
       # version of every installed rustc along with `Cargo.lock`: a new release
       # of Rust, which mise.toml tracks at `latest`, starts a cache of its own
       # rather than being held to an old one, as the tools above would be. Not
