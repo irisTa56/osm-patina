@@ -1,0 +1,12 @@
+# What `qa:rust:deny` in `mise.toml` reads.
+
+[advisories]
+# Reports an unmaintained crate wherever it sits in the dependency graph,
+# rather than only among the crates Cargo.toml names, which is cargo-deny's
+# default and leaves out the crates those bring in.
+unmaintained = "all"
+# Fails on an `ignore` entry that no crate in `Cargo.lock` matches any more,
+# so the update that drops such a crate, a Dependabot one included, stops
+# before it merges and removes the entry with it, rather than leaving it to
+# pass the crate unnoticed if another dependency brings it back.
+unused-ignored-advisory = "deny"

@@ -129,15 +129,33 @@ jobs:
         with:
           cache: false # as in `markdown-lint`
           install_args: rust cargo-deny
+      # Keeps the dependencies' build between runs, so a run rebuilds this crate
+      # alone. After mise has installed Rust, since the cache's key takes in the
+      # version of every installed rustc along with `Cargo.lock`: a new release
+      # of Rust, which mise.toml tracks at `latest`, starts a cache of its own
+      # rather than being held to an old one, as the tools above would be. Not
+      # on the schedule: the key takes in neither the runner image's C compiler
+      # nor its libraries, so the weekly run builds every crate afresh, those
+      # that build against them included, and goes on showing a drift there.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.event_name != 'schedule'
       - run: mise run qa:rust
 
-  # Stays red while dotfiles `main` carries other shared tasks than the pin in
-  # mise.toml does, so it is a reminder rather than a required check; exit 2 (it
-  # could not tell) fails it too. It runs on the schedule as well, since a
-  # dotfiles change reaches no pull request here by itself. The permissions and
-  # the token are for `--bump`, which pushes the moved pin to the
-  # `upstream-pin-bump` branch and opens its pull request when the check fails
-  # (dotfiles `tasks/README.md`, `upstream:pin-check`). Opening it also needs the
+  # Stays red while an upstream's default branch carries other files than a pin
+  # names, the shared tasks in mise.toml or the lints in Cargo.toml and
+  # clippy.toml, so it is a reminder rather than a required check; exit 2 (it
+  # could not tell) fails it too. It runs on the schedule as well, since an
+  # upstream change reaches no pull request here by itself. The permissions and
+  # the token are for `--bump`, which pushes a moved pin to a branch of its own
+  # and opens its pull request when the check fails (dotfiles
+  # `tasks/README.md`, `upstream:pin-check`). The lints' pins go to
+  # `upstream-pin-bump-lints` as a draft, since the change they point to is
+  # taken into Cargo.toml and clippy.toml by hand on that branch before it is
+  # marked ready (dev/decisions/0006). Only the pull request a run opens is a
+  # draft: a later move pushed onto one already marked ready wants its change
+  # taken in too before the merge. Every other pin, the tasks' in mise.toml and
+  # any added later, goes to `upstream-pin-bump` as an ordinary pull request,
+  # which for the tasks a merge alone finishes. Opening either also needs the
   # repository setting "Allow GitHub Actions to create and approve pull
   # requests", which grants approval as well; without it the run deletes the
   # branch it pushed and exits 2.
@@ -152,6 +170,10 @@ jobs:
         with:
           cache: false # as in `markdown-lint`
           install: false # the task installs the one release it runs itself
-      - run: mise run upstream:pin-check -- --bump
+      - run: mise run upstream:pin-check -- --bump ':(exclude)Cargo.toml' ':(exclude)clippy.toml'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: mise run upstream:pin-check -- --bump --draft --branch-suffix lints Cargo.toml clippy.toml
+        if: ${{ !cancelled() }} # whatever the run above found
         env:
           GITHUB_TOKEN: ${{ github.token }}
