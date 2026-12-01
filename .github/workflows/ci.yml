@@ -129,6 +129,16 @@ jobs:
         with:
           cache: false # as in `markdown-lint`
           install_args: rust cargo-deny
+      # Keeps the dependencies' build between runs, so a run rebuilds this
+      # crate alone. After mise has installed Rust, since the cache's key takes in the
+      # version of every installed rustc along with `Cargo.lock`: a new release
+      # of Rust, which mise.toml tracks at `latest`, starts a cache of its own
+      # rather than being held to an old one, as the tools above would be. Not
+      # on the schedule: the key takes in neither the runner image's C compiler
+      # nor its libraries, so the weekly run builds every crate afresh, those
+      # that build against them included, and goes on showing a drift there.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: github.event_name != 'schedule'
       - run: mise run qa:rust
 
   # Stays red while an upstream's default branch carries other files than a pin
