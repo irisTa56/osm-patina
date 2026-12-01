@@ -146,6 +146,7 @@ A mapper looking at the window sees which features have gone longest without one
 - [0003. The program is written in Rust](../decisions/0003-rust-for-the-program.md)
 - [0004. The map is drawn in Rust, in a native window](../decisions/0004-map-drawn-in-rust-in-a-native-window.md)
 - [0005. The features reach the window as vector tiles that tylertoo builds](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)
+- [0006. Take BeautifulRust's lints for an application, and watch them upstream rather than follow them](../decisions/0006-lints-taken-from-beautifulrust-and-watched-upstream.md)
 - The Rust toolchain, osmium-tool, and tylertoo at their latest releases rather than at fixed versions, because lychee and rumdl are declared that way, and CI installs the current release on each run, the weekly one included, so a release the checks fail on shows there.
 - One command that builds the archive and another that opens it, rather than one that does both, because an archive once built opens in under a second (A004) without cutting the extract again.
 - Municipalities, by name or by the id of their boundary relation, rather than a centre point and a size, because the map is meant to grow by the municipalities added, up to about a prefecture.
