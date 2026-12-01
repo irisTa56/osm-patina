@@ -10,7 +10,7 @@
 - `lints.toml` marks some of its lints as fitting a library and says an application can drop them: `missing_docs`, `missing_panics_doc`, `missing_errors_doc`, `exhaustive_enums`, `print_stdout`, and `print_stderr`.
   - The crate builds a binary and no library, and its `src/main.rs` so far holds a `main` that writes a greeting with `println!`.
   - Two of the six, `missing_panics_doc` and `missing_errors_doc`, are also in clippy's `pedantic` group, so they are on wherever `pedantic` is: a public function that can panic, or that returns a `Result`, is asked to say so in its documentation (`clippy-driver -W help`, clippy 1.100.0, checked 2026-12-02).
-- Of the rest, three lines leave a lint weaker than it is without them (clippy 1.100.0, checked 2026-12-02):
+- Of the rest, four lines leave a lint weaker than it is without them (clippy 1.100.0, checked 2026-12-02):
   - `all = "warn"` lowers clippy's `correctness` lints from `deny`, their default, to `warn`: a comparison of a `u8` with `< 0` failed clippy under the defaults and passed it with a warning under that line.
   - `module_inception = "allow"` turns off a lint that is `warn` by default.
   - `must_use_candidate` and `enum_glob_use` at `allow` turn off two members of `pedantic`, which the file sets to `warn`. The first flags a `pub` function, not a `pub(crate)` one, that returns a value and could be marked `#[must_use]`; the second flags `use Enum::*` wherever it is written, for which clippy suggests naming the variants (`cargo clippy --explain` and a run on a binary crate).
