@@ -9,9 +9,11 @@ publish = false
 [dependencies]
 
 # The lints of BeautifulRust's `lints/lints.toml`, less those it marks as
-# fitting a library only, each at the stricter of its level there and rustc's
-# or clippy's default; a line that would leave a lint at the level its default
-# or `pedantic` already gives it is not written. Upstream's `all` is left out
+# fitting a library only (two of which, `missing_panics_doc` and
+# `missing_errors_doc`, `pedantic` turns on all the same), each at the stricter
+# of its level there and rustc's or clippy's default; a line that would leave
+# a lint at the level its default or `pedantic` already gives it is not
+# written. Upstream's `all` is left out
 # for that reason too, and because it would lower clippy's `correctness` lints
 # from `deny` to `warn`. `upstream:pin-check` says when the upstream files
 # change at this pin; what changes there is taken by hand, since `-D warnings`
