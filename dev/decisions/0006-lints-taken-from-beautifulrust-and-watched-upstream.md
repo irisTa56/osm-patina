@@ -18,13 +18,14 @@
 
 `Cargo.toml` sets the lints of `lints/lints.toml` less the six it marks as fitting a library, and `clippy.toml` takes the settings of `lints/clippy.toml` whole.
 A marker beside each pins its upstream file at the commit it was taken from, so `upstream:pin-check` reports a change to either file, and not to the rest of `lints/`, and the pull request it opens is where the change is taken into this repository's files by hand, with the code changed to meet it.
+`Cargo.toml` adds one lint of its own, which the pin does not watch: cargo's `unused_dependencies`, at `deny`, since `-D warnings` in `qa:rust:clippy` reaches rustc's and clippy's lints and leaves a lint of cargo's a warning that passes.
 
 ## Rejected alternatives
 
 - **Taking the library lints too**: upstream marks them as fitting a library; here `print_stdout` would flag how `main` writes its output, `missing_docs` would ask for documentation of the crate itself, and the other four flag nothing (`cargo clippy --all-targets` with the six added, run 2026-12-01).
 - **Following the upstream files as they change**: Cargo cannot take the lints from the upstream file, and a copy refreshed by a job would turn each lint added upstream into failed commits until the code meets it, while the pull request `upstream:pin-check` opens leaves the timing to the maintainer.
-- **A job that opens a pull request with the upstream files copied over this repository's**: it leaves the timing to the maintainer as well, but the copy here leaves out part of the upstream file, so a job writing the upstream files over it would put back the six lints left out unless it knew what to leave out: the lints are taken in a way no patch can be applied to automatically.
-- **Only clippy's `pedantic` group**: it leaves out the lints on panics, on suppressions, and on `as` conversions, which are in clippy's `restriction` group, and keeps the default under which `fn_params_excessive_bools` lets a function take three `bool` parameters (`clippy-driver -W help` and `cargo clippy --explain fn_params_excessive_bools`, clippy 1.100.0, checked 2026-12-01), so a review would have to check those by reading, on the judgment, not checked against any source, that a rule checked by a machine is broken less than one checked by a reader.
+- **A job that opens a pull request with the upstream change applied to this repository's files**: it leaves the timing to the maintainer as well, but `Cargo.toml` holds the package besides the lints and leaves six of the upstream lints out, so the job would have to carry the list of what is left out and where the lints sit, and the code would still be changed by hand to meet a new lint before the pull request could merge.
+- **Only clippy's `pedantic` group**: it needs no pin and no bump to take in, but it leaves out the lints that `lints.toml` sets outside clippy's `pedantic` and default groups, such as those on panics, on suppressions, on `unsafe` blocks, and on `as` conversions (`clippy-driver -W help`, clippy 1.100.0, checked 2026-12-01), so a review would have to check those by reading, on the judgment, not checked against any source, that a rule checked by a machine is broken less than one checked by a reader.
 
 ## Consequences
 
@@ -32,4 +33,4 @@ A marker beside each pins its upstream file at the commit it was taken from, so 
 - **Risks**:
   - A rule this repository disagrees with may arrive upstream; the bump pull request shows it, and the local copy may leave it out, which the pin does not prevent, since it compares the upstream with itself.
   - A clippy update can fail the gate as well, since the `all` and `pedantic` groups grow with it and the toolchain is not pinned (`mise.toml` installs the latest Rust); `upstream:pin-check` does not announce it.
-  - `clippy.toml` sets `max-fn-params-bools = 0`, so a function with a `bool` parameter fails the gate, including one in a test.
+  - `clippy.toml` sets `max-fn-params-bools = 0`, so a function or a trait method that the crate declares with a `bool` parameter fails the gate, including one in a test, though a method implementing a trait does not (a run of clippy 1.100.0, 2026-12-01).
