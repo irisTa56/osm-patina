@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 /// The municipalities a list file names, in the order it names them.
 #[derive(Debug, PartialEq, Eq)]
@@ -53,6 +54,22 @@ impl MunicipalityList {
             path: path.to_path_buf(),
             source,
         })?;
+        contents.parse().map_err(|NoMunicipality| ListError::Empty {
+            path: path.to_path_buf(),
+        })
+    }
+}
+
+/// The contents of a list that names no municipality.
+#[derive(Debug)]
+pub(crate) struct NoMunicipality;
+
+impl FromStr for MunicipalityList {
+    type Err = NoMunicipality;
+
+    /// Reads the contents of a list file, one municipality a line, skipping
+    /// blank lines and lines that start with `#`.
+    fn from_str(contents: &str) -> Result<Self, Self::Err> {
         let municipalities: Vec<Municipality> = contents
             .lines()
             .map(str::trim)
@@ -60,9 +77,7 @@ impl MunicipalityList {
             .map(Municipality::from_line)
             .collect();
         if municipalities.is_empty() {
-            return Err(ListError::Empty {
-                path: path.to_path_buf(),
-            });
+            return Err(NoMunicipality);
         }
         Ok(Self { municipalities })
     }
@@ -70,21 +85,17 @@ impl MunicipalityList {
 
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     use super::*;
 
-    /// Reads a list file holding `contents`, written for the test that names it.
-    fn read(name: &str, contents: &str) -> MunicipalityList {
-        let path = env::temp_dir().join(format!("osm-patina-{name}.txt"));
-        fs::write(&path, contents).expect("the list is written");
-        MunicipalityList::read(&path).expect("the list names a municipality")
+    /// Reads a list holding `contents`.
+    fn read(contents: &str) -> MunicipalityList {
+        contents.parse().expect("the list names a municipality")
     }
 
     #[test]
     fn a_line_of_relation_and_digits_is_a_boundary_relation_id() {
         assert_eq!(
-            read("relation", "relation/123\n"),
+            read("relation/123\n"),
             MunicipalityList {
                 municipalities: vec![Municipality::Relation(123)],
             },
@@ -97,7 +108,7 @@ mod tests {
     #[test]
     fn a_line_of_relation_and_more_than_digits_is_a_name() {
         assert_eq!(
-            read("relation-sign", "relation/+123\nrelation/\n"),
+            read("relation/+123\nrelation/\n"),
             MunicipalityList {
                 municipalities: vec![
                     Municipality::Name("relation/+123".to_owned()),
@@ -111,7 +122,7 @@ mod tests {
     #[test]
     fn a_line_is_a_name_without_the_spaces_around_it() {
         assert_eq!(
-            read("name", "  Example City \n"),
+            read("  Example City \n"),
             MunicipalityList {
                 municipalities: vec![Municipality::Name("Example City".to_owned())],
             },
