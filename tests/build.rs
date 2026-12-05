@@ -41,3 +41,18 @@ fn a_list_of_comments_and_blank_lines_is_refused() {
     let said = assert_refused(&build(&["--municipalities", path.to_str().unwrap()]));
     assert!(said.contains("lists no municipality"), "{said}");
 }
+
+#[test]
+fn a_list_that_cannot_be_read_is_refused_by_its_path() {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-such-list.txt");
+    let said = assert_refused(&build(&["--municipalities", path.to_str().unwrap()]));
+    assert!(said.contains("no-such-list.txt cannot be read"), "{said}");
+}
+
+/// Until the command can build, it says so rather than end as if it had.
+#[test]
+fn a_list_that_names_a_municipality_is_not_built_yet() {
+    let path = list("one.txt", "Example City\n");
+    let said = assert_refused(&build(&["--municipalities", path.to_str().unwrap()]));
+    assert!(said.contains("cannot build an archive yet"), "{said}");
+}
