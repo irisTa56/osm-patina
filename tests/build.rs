@@ -43,6 +43,13 @@ fn a_list_of_comments_and_blank_lines_is_refused() {
 }
 
 #[test]
+fn a_list_of_comments_after_a_byte_order_mark_is_refused() {
+    let path = list("bom-comments-only.txt", "\u{feff}# my list\n");
+    let said = assert_refused(&build(&["--municipalities", path.to_str().unwrap()]));
+    assert!(said.contains("lists no municipality"), "{said}");
+}
+
+#[test]
 fn a_list_that_cannot_be_read_is_refused_by_its_path() {
     let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-such-list.txt");
     let said = assert_refused(&build(&["--municipalities", path.to_str().unwrap()]));

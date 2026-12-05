@@ -68,9 +68,13 @@ impl FromStr for MunicipalityList {
     type Err = NoMunicipality;
 
     /// Reads the contents of a list file, one municipality a line, skipping
-    /// blank lines and lines that start with `#`.
+    /// blank lines and lines that start with `#`. A byte-order mark, which
+    /// some editors write at the start of a UTF-8 file, is not part of the
+    /// first line.
     fn from_str(contents: &str) -> Result<Self, Self::Err> {
         let municipalities: Vec<Municipality> = contents
+            .strip_prefix('\u{feff}')
+            .unwrap_or(contents)
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
