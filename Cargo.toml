@@ -7,6 +7,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+thiserror = "2.0.21"
 
 # The lints of BeautifulRust's `lints/lints.toml`, less those it marks as
 # fitting a library only (two of which, `missing_panics_doc` and
