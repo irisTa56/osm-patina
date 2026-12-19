@@ -1,8 +1,8 @@
 # The settings of BeautifulRust's `lints/clippy.toml` that change what a lint
-# Cargo.toml turns on reports, which leaves out the two that loosen `expect`
-# and printing in tests, lints Cargo.toml leaves off; the lints in Cargo.toml
-# say how its changes upstream are watched and taken.
-# upstream: git::https://github.com/morganlinton/BeautifulRust.git//lints/clippy.toml?ref=b9718436d77ee7bcf17cdcb6aa27628feb95d97a
+# Cargo.toml turns on reports, which leaves out the one that loosens printing
+# in tests, since Cargo.toml leaves those lints off; the lints in Cargo.toml say
+# how its changes upstream are watched and taken.
+# upstream: git::https://github.com/morganlinton/BeautifulRust.git//lints/clippy.toml?ref=355776404b0a115df476401f86e3cbe2bc9cd15d
 
 # Flag any function with a bool parameter, not just functions with four or more.
 # A bool argument is unreadable at the call site (report(true)) and can't grow a
