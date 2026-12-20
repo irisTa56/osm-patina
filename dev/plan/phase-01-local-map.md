@@ -96,8 +96,8 @@ A mapper looking at the window sees which features have gone longest without one
 - **A005**: The extract's header states the date of its data. Source: the Kanto extract's header carries `osmosis_replication_timestamp=2026-10-03T20:20:50Z` (`osmium fileinfo`, run 2026-10-04).
   - A file written by hand carries the same header once osmium 1.19.1 converts it to PBF with `--output-header` (run 2026-10-11), so a fixture can state a date as an extract does.
   - Risk: another extract lacks it, and the window says the data's date is unknown (R005), noticed by `osmium fileinfo` printing no replication timestamp.
-- **A006**: mise's conda backend installs osmium-tool on CI's Linux runner as it does on macOS arm64. Unverified on Linux; [conda-forge](https://anaconda.org/conda-forge/osmium-tool) lists a `linux-64` build (checked 2026-10-03).
-  - Risk: the end-to-end test cannot run in CI, noticed by the job failing at install.
+- **A006**: mise's conda backend installs osmium-tool on CI's Linux runner as it does on macOS arm64. Source: [a `rust-check` run](https://github.com/irisTa56/osm-patina/actions/runs/50614615827/job/156178476459) that installed it and passed the tests that run it, 2026-12-20.
+  - Risk: a later release does not install there, so the end-to-end test cannot run in CI, noticed by the job failing at install.
 - **A007**: Cutting a prefecture's worth out of an extract of about 500 MB takes seconds, and exporting it under a minute. Source: a box around Tokyo's mainland cut out of the Kanto extract, 7.5 seconds to cut and 45 seconds to export 9,683,164 features with no scope rules applied, the 5,616,809 objects with each tagged closed way written twice, osmium on an Apple M3, 2026-10-24 ([0005](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)).
   - The cut reads the whole extract, so its time grows with the extract, and the export's with the area.
     - A larger extract has not been timed.
