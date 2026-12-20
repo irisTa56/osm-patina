@@ -23,14 +23,21 @@ fn scratch(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
-/// Runs `osm-patina build` on the fixture's extract and the list at `list`.
-fn build(list: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_osm-patina"))
+/// `osm-patina build` on the extract at `extract` and the list at `list`.
+fn command(extract: &Path, list: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_osm-patina"));
+    command
         .arg("build")
         .arg("--extract")
-        .arg(&*EXTRACT)
+        .arg(extract)
         .arg("--municipalities")
-        .arg(list)
+        .arg(list);
+    command
+}
+
+/// Runs `osm-patina build` on the fixture's extract and the list at `list`.
+fn build(list: &Path) -> Output {
+    command(&EXTRACT, list)
         .output()
         .expect("the command starts")
 }
@@ -87,6 +94,31 @@ fn every_id_the_extract_lacks_is_named() {
 fn the_id_of_a_relation_that_is_no_administrative_boundary_is_refused() {
     let said = assert_refused(&build(&list("route.txt", "relation/2\n")));
     assert!(said.contains("these ids: relation/2"), "{said}");
+}
+
+#[test]
+fn an_extract_osmium_cannot_read_is_refused_with_what_osmium_said() {
+    let extract = scratch("no-such-extract.osm.pbf");
+    let list = list("unreadable-extract.txt", "relation/1\n");
+    let output = command(&extract, &list)
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("no-such-extract.osm.pbf': No such file or directory"),
+        "{said}"
+    );
+}
+
+#[test]
+fn without_osmium_the_command_says_how_to_install_it() {
+    let list = list("no-osmium.txt", "relation/1\n");
+    let output = command(&EXTRACT, &list)
+        .env("PATH", "")
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(said.contains("`mise install`"), "{said}");
 }
 
 /// Until the command can build, it says so rather than end as if it had.

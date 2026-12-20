@@ -16,8 +16,10 @@ pub(crate) struct Extract {
 /// Why nothing can be read from an extract.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ExtractError {
-    #[error("osmium cannot be run: {0}")]
+    #[error("osmium, which `mise install` installs, cannot be run: {0}")]
     OsmiumNotRun(std::io::Error),
+    #[error("osmium failed: {stderr}")]
+    OsmiumFailed { stderr: String },
     #[error("what osmium wrote cannot be read: {0}")]
     OutputUnreadable(DeError),
 }
@@ -31,7 +33,8 @@ impl Extract {
     ///
     /// # Errors
     ///
-    /// Returns [`ExtractError::OsmiumNotRun`] where osmium does not start, and
+    /// Returns [`ExtractError::OsmiumNotRun`] where osmium does not start,
+    /// [`ExtractError::OsmiumFailed`] where it cannot read the extract, and
     /// [`ExtractError::OutputUnreadable`] where what it writes is not OSM XML.
     pub(crate) fn boundaries(&self) -> Result<Boundaries, ExtractError> {
         // `-R` leaves out the ways and nodes the relations refer to.
@@ -41,6 +44,12 @@ impl Extract {
             .arg("r/boundary=administrative")
             .output()
             .map_err(ExtractError::OsmiumNotRun)?;
+        // osmium may have written a document with nothing in it before it fails.
+        if !output.status.success() {
+            return Err(ExtractError::OsmiumFailed {
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            });
+        }
         Boundaries::from_xml(&output.stdout).map_err(ExtractError::OutputUnreadable)
     }
 }
