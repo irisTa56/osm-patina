@@ -13,8 +13,8 @@ A mapper looking at the window sees which features have gone longest without one
 - **R001**: Given a regional extract on disk and a file listing one or more municipalities, each by name or by the id of its boundary relation in OSM, one command builds the map of their area as an archive of vector tiles, and given that archive, another command opens a window showing its whole area ([0005](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)).
   - A list with no municipality, or with one the extract does not hold, is refused, with a message that says so.
   - A name that matches several boundaries in the extract, such as a ward name several cities share, is refused, with the ids of the boundaries it matches.
-  - Municipalities whose boundaries overlap, such as a city given with one of its own wards, are refused, with a message that says which.
-  - The area is the union of the municipalities' boundaries, whether or not they touch.
+  - A municipality whose boundary osmium-tool cannot assemble from the extract, such as one that reaches past the extract's edge, is refused, with a message that says which.
+  - The area is the union of the municipalities' boundaries, whether they touch, overlap, or lie apart, so a city may be given with one of its own wards ([0007](../decisions/0007-boundaries-merged-before-the-cut.md)).
   - Where the whole area does not fit the window at the furthest zoom the archive holds, the window opens at that zoom over the area's centre.
   - Adding a municipality is adding it to the file and building the archive again over all of them; the program keeps no list of its own.
 - **R002**: The map draws the features in the area that the [roadmap's scope](../ROADMAP.md#scope) covers, each one once, every one of them at zoom 16 and closer but for any tylertoo drops there, which the build reports ([0005](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)).
@@ -131,13 +131,12 @@ A mapper looking at the window sees which features have gone longest without one
   - DuckDB took 25.7 seconds to turn that export into GeoParquet (0005).
   - Not measured: taking the municipalities' boundaries out of the extract, keeping the features the rules admit, the program writing the GeoParquet tylertoo reads, reading zoom 16 back to compare it with what was written (R002), and the whole command in one run.
   - Risk: those parts take more than the 10 minutes or so left, noticed by the scale check.
-- **A017**: The municipalities' boundaries can be taken from the extract and given to `osmium extract` as one area. Source: its manual says a file of several (multi)polygons is cut as one area if they do not overlap (read 2026-10-24), and distinct municipalities do not, R001 refusing those that do; and two wards of Tokyo that share an edge, cut from the Kanto extract by both boundaries alone, without their sub-boundaries, in one file with osmium 1.19.1, held exactly the objects of the two wards cut one at a time, those reaching across the edge once (2026-10-25).
-  - Not tried: municipalities apart from each other.
-  - Risk: features of a municipality apart from the others are lost, noticed by the end-to-end test.
-  - Risk: a boundary reaches the cut with the boundaries inside it, which overlap it and leave part of its features out with no error (0005), noticed by the end-to-end test.
-  - Risk: a municipality whose boundary reaches past the extract's edge comes out incomplete, noticed by the command refusing it or by features missing near that edge.
+- **A017**: The municipalities' boundaries can be taken from the extract, merged into one area, and given to `osmium extract`, which then cuts what the municipalities cut one at a time hold. Source: runs on the Kanto extract of municipalities that share an edge, overlap, and lie apart, 2026-12-20 ([0007](../decisions/0007-boundaries-merged-before-the-cut.md)).
+  - Risk: features near an edge, or of a municipality apart from the others, are lost, noticed by the end-to-end test.
 - **A018**: A Rust crate writes GeoParquet that tylertoo reads, with each feature's type, id, version, and timestamp. Unverified: the trial wrote it with DuckDB ([0005](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)), and no crate was tried.
   - Risk: none writes what tylertoo reads, noticed by the end-to-end test failing to build; DuckDB, run as another program as the trial ran it, is then the way out.
+- **A019**: `osmium export` writes no polygon for a boundary it cannot assemble, so the program can tell which those are. Source: of the 404 administrative boundaries of `admin_level` 7 and 8 in the Kanto extract, it wrote none of the 42 that lack a member way there and all of the 362 others, and it wrote neither a hand-written boundary that lacks a way beside a closed ring nor one whose ring does not close (osmium 1.19.1, 2026-12-20).
+  - Risk: a boundary comes out with a part of its area missing, and the features there with it, noticed by the end-to-end test.
 
 ## Decisions
 
@@ -147,6 +146,7 @@ A mapper looking at the window sees which features have gone longest without one
 - [0004. The map is drawn in Rust, in a native window](../decisions/0004-map-drawn-in-rust-in-a-native-window.md)
 - [0005. The features reach the window as vector tiles that tylertoo builds](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)
 - [0006. Take BeautifulRust's lints where they are stricter than the defaults, and watch them upstream rather than follow them](../decisions/0006-lints-taken-from-beautifulrust-and-watched-upstream.md)
+- [0007. The municipalities' boundaries are merged into one area before the cut](../decisions/0007-boundaries-merged-before-the-cut.md)
 - The Rust toolchain, osmium-tool, and tylertoo at their latest releases rather than at fixed versions, because lychee and rumdl are declared that way, and CI installs the current release on each run, the weekly one included, so a release the checks fail on shows there.
 - One command that builds the archive and another that opens it, rather than one that does both, because an archive once built opens in under a second (A004) without cutting the extract again.
 - Municipalities, by name or by the id of their boundary relation, rather than a centre point and a size, because the map is meant to grow by the municipalities added, up to about a prefecture.
@@ -177,7 +177,8 @@ A mapper looking at the window sees which features have gone longest without one
   - parsing the commands' arguments,
   - reading osmium-tool's export and the rules of R011, and writing the GeoParquet tylertoo reads,
   - finding which feature lies under a point, for the selection of R004,
-  - and finding a font on the machine for the names of R010.
+  - finding a font on the machine for the names of R010,
+  - and merging the municipalities' boundaries into one area ([0007](../decisions/0007-boundaries-merged-before-the-cut.md)).
 - **A software rasterizer on CI's runner**, for tests only: what the test that renders the window draws with there (A012), installed by the CI job, such as Mesa's Vulkan driver.
   - It is tried on CI, as R009's best effort there, since a test left to a developer's machine alone leaves CI no longer checking what the window draws, such as the features while the base map's service does not answer.
 - **OpenFreeMap**: the base map's style and tiles, requested by the window while it is open.
@@ -191,6 +192,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Every feature written but missing from zoom 16 is reported by the command that builds the archive, and no other is.
   - Check: an end-to-end test runs the command that builds the archive on a hand-written extract and three of its municipalities, reads the archive as the window would, without opening one, and compares what it holds with what the extract was written to hold, 0 standing for a version or a timestamp the extract left out.
     - Two of the municipalities share an edge, and one lies apart from them.
+    - It builds again with a municipality that overlaps one of them added to the list, and finds the features of their union, each once.
     - For each rule of R001, R002, and A002 the test verifies, the extract puts features on each side of it, these among them:
       - a tagged object inside each municipality, the one apart included, and one with every node outside the area, in the gap between them;
       - a tagged way and a multipolygon relation with nodes in both municipalities that share the edge, each coming out once;
@@ -205,7 +207,7 @@ A mapper looking at the window sees which features have gone longest without one
     - At every zoom further out than 16, it finds each feature the touching lines' tiles hold carrying one object's id and lying within a pixel of that zoom of that object; and it builds the extract again with a size limit small enough that a tile further out goes over it, confirms from the build's report that one did, and finds the same of each feature that tile holds.
 - **A change to the rules changes which features the same build of the program keeps** — verifies R011.
   - Check: the same test with a second set of rules, one added and one removed, compares the features that come out.
-- **A list with no municipality, one the extract does not hold, a name several boundaries share, or municipalities that overlap, is refused** — verifies R001, R007.
+- **A list with no municipality, one the extract does not hold, a name several boundaries share, or a municipality whose boundary cannot be assembled, is refused** — verifies R001, R007, A019.
   - Check: a test runs the command that builds the archive each of those ways on the hand-written extract and reads the message.
 - **The window shows each feature by its last-edit date and leads from it to its object, with the data's date and OpenStreetMap's credit, and draws the features without the base map** — verifies R001, R002, R003, R004, R005, R006, R010, A005, A011, A012, A015.
   - The window opens showing the archive's whole area.
