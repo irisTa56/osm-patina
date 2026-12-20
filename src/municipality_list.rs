@@ -1,5 +1,6 @@
 //! The file a developer keeps, listing the municipalities a map is built for.
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -11,8 +12,8 @@ pub(crate) struct MunicipalityList {
 }
 
 /// A municipality as a list line names it.
-#[derive(Debug, PartialEq, Eq)]
-enum Municipality {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Municipality {
     /// Matched against the `name` of a boundary relation.
     Name(String),
     /// The id of a boundary relation, written `relation/<id>` as in the
@@ -27,6 +28,16 @@ impl Municipality {
             .filter(|id| id.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|id| id.parse().ok())
             .map_or_else(|| Self::Name(line.to_owned()), Self::Relation)
+    }
+}
+
+impl fmt::Display for Municipality {
+    /// Writes the municipality as a list line names it.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(name) => f.write_str(name),
+            Self::Relation(id) => write!(f, "relation/{id}"),
+        }
     }
 }
 
@@ -59,14 +70,9 @@ impl MunicipalityList {
         })
     }
 
-    /// The ids of the municipalities listed as `relation/<id>`.
-    pub(crate) fn relation_ids(&self) -> impl Iterator<Item = u64> {
-        self.municipalities
-            .iter()
-            .filter_map(|municipality| match municipality {
-                Municipality::Relation(id) => Some(*id),
-                Municipality::Name(_) => None,
-            })
+    /// The municipalities, in the order the file names them.
+    pub(crate) fn municipalities(&self) -> &[Municipality] {
+        &self.municipalities
     }
 }
 

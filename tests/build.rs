@@ -93,7 +93,20 @@ fn every_id_the_extract_lacks_is_named() {
 #[test]
 fn the_id_of_a_relation_that_is_no_administrative_boundary_is_refused() {
     let said = assert_refused(&build(&list("route.txt", "relation/2\n")));
-    assert!(said.contains("these ids: relation/2"), "{said}");
+    assert!(said.contains("boundary for: relation/2"), "{said}");
+}
+
+#[test]
+fn a_name_no_administrative_boundary_has_is_refused_with_the_ids_lacking() {
+    let path = list(
+        "lacking-name.txt",
+        "Example Town\nExample City\nExample Line\nrelation/9\n",
+    );
+    let said = assert_refused(&build(&path));
+    assert!(
+        said.contains("for: Example Town, Example Line, relation/9"),
+        "{said}"
+    );
 }
 
 #[test]

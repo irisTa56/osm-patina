@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{Args, Parser, Subcommand};
 
 use crate::extract::{Extract, ExtractError};
-use crate::municipality_list::{ListError, MunicipalityList};
+use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 
 /// Shows where OpenStreetMap features have gone longest without an edit.
 #[derive(Debug, Parser)]
@@ -48,27 +48,29 @@ enum BuildError {
     List(#[from] ListError),
     #[error(transparent)]
     Extract(#[from] ExtractError),
-    #[error("{} holds no administrative boundary of these ids: {}", extract.display(), relations(ids))]
-    IdsLacking { extract: PathBuf, ids: Vec<u64> },
+    #[error("{} holds no administrative boundary for: {}", extract.display(), comma_separated(municipalities))]
+    Lacking {
+        extract: PathBuf,
+        municipalities: Vec<Municipality>,
+    },
     #[error("osm-patina cannot build an archive yet")]
     NotYet,
 }
 
-/// Writes relation ids as a municipality list does.
-fn relations(ids: &[u64]) -> String {
-    let relations: Vec<String> = ids.iter().map(|id| format!("relation/{id}")).collect();
-    relations.join(", ")
+fn comma_separated(municipalities: &[Municipality]) -> String {
+    let written: Vec<String> = municipalities.iter().map(ToString::to_string).collect();
+    written.join(", ")
 }
 
 impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
         let boundaries = Extract::new(self.extract.clone()).boundaries()?;
-        let ids = boundaries.ids_lacking(&list);
-        if !ids.is_empty() {
-            return Err(BuildError::IdsLacking {
+        let lacking = boundaries.lacking(&list);
+        if !lacking.is_empty() {
+            return Err(BuildError::Lacking {
                 extract: self.extract.clone(),
-                ids,
+                municipalities: lacking.into_iter().cloned().collect(),
             });
         }
         Err(BuildError::NotYet)
