@@ -5,11 +5,12 @@ mod boundaries;
 mod extract;
 mod municipality_list;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::boundaries::SharedName;
 use crate::extract::{Extract, ExtractError};
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 
@@ -48,18 +49,30 @@ enum BuildError {
     List(#[from] ListError),
     #[error(transparent)]
     Extract(#[from] ExtractError),
-    #[error("{} holds no administrative boundary for: {}", extract.display(), comma_separated(municipalities))]
-    Lacking {
+    #[error("{}", unmatched(extract, lacking, shared_names))]
+    Unmatched {
         extract: PathBuf,
-        municipalities: Vec<Municipality>,
+        lacking: Vec<Municipality>,
+        shared_names: Vec<SharedName>,
     },
     #[error("osm-patina cannot build an archive yet")]
     NotYet,
 }
 
-fn comma_separated(municipalities: &[Municipality]) -> String {
-    let written: Vec<String> = municipalities.iter().map(ToString::to_string).collect();
-    written.join(", ")
+/// Says, for each municipality that does not match one boundary of the extract
+/// alone, whether it matches none or several.
+fn unmatched(extract: &Path, lacking: &[Municipality], shared_names: &[SharedName]) -> String {
+    let mut problems = Vec::new();
+    if !lacking.is_empty() {
+        let lacking: Vec<String> = lacking.iter().map(ToString::to_string).collect();
+        problems.push(format!(
+            "{} holds no administrative boundary for: {}",
+            extract.display(),
+            lacking.join(", ")
+        ));
+    }
+    problems.extend(shared_names.iter().map(ToString::to_string));
+    problems.join("\n")
 }
 
 impl Build {
@@ -67,10 +80,12 @@ impl Build {
         let list = MunicipalityList::read(&self.municipalities)?;
         let boundaries = Extract::new(self.extract.clone()).boundaries()?;
         let lacking = boundaries.lacking(&list);
-        if !lacking.is_empty() {
-            return Err(BuildError::Lacking {
+        let shared_names = boundaries.shared_names(&list);
+        if !lacking.is_empty() || !shared_names.is_empty() {
+            return Err(BuildError::Unmatched {
                 extract: self.extract.clone(),
-                municipalities: lacking.into_iter().cloned().collect(),
+                lacking: lacking.into_iter().cloned().collect(),
+                shared_names,
             });
         }
         Err(BuildError::NotYet)

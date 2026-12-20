@@ -110,6 +110,31 @@ fn a_name_no_administrative_boundary_has_is_refused_with_the_ids_lacking() {
 }
 
 #[test]
+fn a_name_several_boundaries_share_is_refused_with_the_id_of_each() {
+    let said = assert_refused(&build(&list("shared-name.txt", "Twin Ward\n")));
+    assert!(
+        said.contains(
+            "are named Twin Ward; list the one meant by its id:\n  \
+             relation/3 (admin_level 8)\n  \
+             relation/4 (admin_level 8)\n  \
+             relation/5 (no admin_level)\n"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
+fn every_municipality_that_is_not_one_boundary_is_reported_at_once() {
+    let path = list(
+        "every-problem.txt",
+        "Twin Ward\nExample Town\nExample City\nrelation/9\n",
+    );
+    let said = assert_refused(&build(&path));
+    assert!(said.contains("for: Example Town, relation/9\n"), "{said}");
+    assert!(said.contains("are named Twin Ward;"), "{said}");
+}
+
+#[test]
 fn an_extract_osmium_cannot_read_is_refused_with_what_osmium_said() {
     let extract = scratch("no-such-extract.osm.pbf");
     let list = list("unreadable-extract.txt", "relation/1\n");

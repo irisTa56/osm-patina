@@ -16,3 +16,8 @@ r1 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7
 
 # A relation that is no administrative boundary.
 r2 v1 t2020-01-01T00:00:00Z Ttype=route,route=bus,name=Example%20%Line Mw1@
+
+# Two wards of one name, as cities share, and a third without an admin_level.
+r3 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=8,name=Twin%20%Ward Mw1@outer,w2@outer
+r4 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=8,name=Twin%20%Ward Mw1@outer,w2@outer
+r5 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,name=Twin%20%Ward Mw1@outer,w2@outer
