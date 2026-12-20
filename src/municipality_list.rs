@@ -58,6 +58,16 @@ impl MunicipalityList {
             path: path.to_path_buf(),
         })
     }
+
+    /// The ids of the municipalities listed as `relation/<id>`.
+    pub(crate) fn relation_ids(&self) -> impl Iterator<Item = u64> {
+        self.municipalities
+            .iter()
+            .filter_map(|municipality| match municipality {
+                Municipality::Relation(id) => Some(*id),
+                Municipality::Name(_) => None,
+            })
+    }
 }
 
 /// The contents of a list that names no municipality.
