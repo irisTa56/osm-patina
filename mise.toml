@@ -123,3 +123,36 @@ run = [
 [tasks."links:check"]
 description = "Check links in the repo"
 run = "lychee -v --config lychee.toml ."
+
+# Geofabrik asks that a file not be downloaded over and over, so an extract
+# already here is downloaded again only once the one there is newer:
+# `--remote-time` gives the file the server's date, which `--time-cond` sends
+# back the next time.
+# https://blog.geofabrik.de/index.php/2025/09/10/download-responsibly/
+#
+# The download goes to a `.part` file that replaces the extract once it is
+# whole, so one cut short leaves the last extract as it was. A `.part` left by
+# such a run is removed first, since it would otherwise pass for a download
+# when the server has nothing newer.
+[tasks."extract:fetch"]
+description = "Download a regional extract from Geofabrik, if it is newer than the one here"
+usage = '''
+arg "<region>" help="The region's path on download.geofabrik.de, such as asia/japan/kanto"
+flag "--dir <dir>" help="The directory to keep the extract in" default="extracts"
+'''
+run = '''
+set -eu
+file="$usage_dir/$(basename "$usage_region")-latest.osm.pbf"
+mkdir -p "$usage_dir"
+rm -f "$file.part"
+set --
+if [ -e "$file" ]; then set -- --time-cond "$file"; fi
+curl --fail --location --remote-time "$@" --output "$file.part" \
+  "https://download.geofabrik.de/$usage_region-latest.osm.pbf"
+if [ -e "$file.part" ]; then
+  mv "$file.part" "$file"
+  echo "downloaded $file"
+else
+  echo "$file is up to date"
+fi
+'''
