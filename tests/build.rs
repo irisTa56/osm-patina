@@ -97,7 +97,7 @@ fn the_id_of_a_relation_that_is_no_administrative_boundary_is_refused() {
 }
 
 #[test]
-fn a_name_no_administrative_boundary_has_is_refused_with_the_ids_lacking() {
+fn every_name_no_administrative_boundary_has_is_reported_as_lacking() {
     let path = list(
         "lacking-name.txt",
         "Example Town\nExample City\nExample Line\nrelation/9\n",
@@ -116,8 +116,7 @@ fn a_name_several_boundaries_share_is_refused_with_the_id_of_each() {
         said.contains(
             "are named Twin Ward; list the one meant by its id:\n  \
              relation/3 (admin_level 8)\n  \
-             relation/4 (admin_level 8)\n  \
-             relation/5 (no admin_level)\n"
+             relation/4 (no admin_level)\n"
         ),
         "{said}"
     );
