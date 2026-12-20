@@ -14,8 +14,8 @@ These are runs on Geofabrik's Kanto extract, with osmium 1.19.1 on an Apple M3 (
 - Of the 318 municipalities (`admin_level=7`) whose boundaries osmium could assemble, two pairs of neighbours overlap, one by about 13,000 m² and the other by about 1,000 m².
 - Polygons that overlap, handed to `osmium extract` in one file, lose objects without an error:
   - 2 and 5 objects for those two pairs;
-  - 178,064 of 2,233,634 for a city given with one of its own wards;
-  - all but 9,623 of the same 2,233,634 for that city given twice.
+  - about 8% of a city's objects where it was given with one of its own wards;
+  - over 99% of them where the city was given twice.
 - Merged first by `unary_union` of the [`geo`](https://docs.rs/geo/0.34.0/geo/) crate 0.34.0, the same boundaries lose none.
   - Each of the two pairs, and two municipalities apart from each other, came out with the objects of the two cut one at a time, and the city with its ward, or given twice, with those of the city alone.
   - The 49 municipalities of Tokyo's mainland, none of which overlap, came out with the objects they have when given unmerged.

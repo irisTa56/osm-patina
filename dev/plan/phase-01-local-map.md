@@ -192,7 +192,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Every feature written but missing from zoom 16 is reported by the command that builds the archive, and no other is.
   - Check: an end-to-end test runs the command that builds the archive on a hand-written extract and three of its municipalities, reads the archive as the window would, without opening one, and compares what it holds with what the extract was written to hold, 0 standing for a version or a timestamp the extract left out.
     - Two of the municipalities share an edge, and one lies apart from them.
-    - It builds again with a municipality that overlaps one of them added to the list, and finds the features of their union, each once.
+    - It builds again with two lines added to the list, a municipality that overlaps one of the three, with a tagged object where they overlap, and one of the three a second time, and finds the features of their union, each once.
     - For each rule of R001, R002, and A002 the test verifies, the extract puts features on each side of it, these among them:
       - a tagged object inside each municipality, the one apart included, and one with every node outside the area, in the gap between them;
       - a tagged way and a multipolygon relation with nodes in both municipalities that share the edge, each coming out once;
