@@ -1,0 +1,18 @@
+# A made-up extract around longitude 0, latitude 0, in osmium's OPL format:
+# https://osmcode.org/opl-file-format/
+# The tests convert it to PBF, the format of the extracts the program reads.
+
+# The corners of Example City.
+n1 v1 t2020-01-01T00:00:00Z x0 y0
+n2 v1 t2020-01-01T00:00:00Z x0.1 y0
+n3 v1 t2020-01-01T00:00:00Z x0.1 y0.1
+n4 v1 t2020-01-01T00:00:00Z x0 y0.1
+
+# Its boundary, in two halves.
+w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
+w2 v1 t2020-01-01T00:00:00Z Nn3,n4,n1
+
+r1 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%City Mw1@outer,w2@outer
+
+# A relation that is no administrative boundary.
+r2 v1 t2020-01-01T00:00:00Z Ttype=route,route=bus,name=Example%20%Line Mw1@
