@@ -12,3 +12,6 @@ mise.lock
 
 # cargo's build output.
 /target
+
+# Where `extract:fetch` keeps the extracts it downloads.
+/extracts/
