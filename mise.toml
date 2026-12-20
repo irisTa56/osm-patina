@@ -137,18 +137,19 @@ run = "lychee -v --config lychee.toml ."
 [tasks."extract:fetch"]
 description = "Download a regional extract from Geofabrik, if it is newer than the one here"
 usage = '''
-arg "<region>" help="The region's path on download.geofabrik.de, such as asia/japan/kanto"
+arg "<region>" help="The region to download, such as asia/japan/kanto: pick one at https://download.geofabrik.de/ and take the directory its .osm.pbf link is in"
 flag "--dir <dir>" help="The directory to keep the extract in" default="extracts"
 '''
 run = '''
 set -eu
-file="$usage_dir/$(basename "$usage_region")-latest.osm.pbf"
+name="$(basename "$usage_region")-latest.osm.pbf"
+file="$usage_dir/$name"
 mkdir -p "$usage_dir"
 rm -f "$file.part"
 set --
 if [ -e "$file" ]; then set -- --time-cond "$file"; fi
 curl --fail --location --remote-time "$@" --output "$file.part" \
-  "https://download.geofabrik.de/$usage_region-latest.osm.pbf"
+  "https://download.geofabrik.de/$usage_region/$name"
 if [ -e "$file.part" ]; then
   mv "$file.part" "$file"
   echo "downloaded $file"
