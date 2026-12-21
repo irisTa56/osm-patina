@@ -189,6 +189,19 @@ fn every_boundary_that_is_not_whole_is_named() {
     );
 }
 
+/// Whether a boundary is whole is asked only of a list whose every
+/// municipality is one boundary.
+#[test]
+fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
+    let path = list(
+        "unmatched-and-not-whole.txt",
+        "relation/9\nExample Village\n",
+    );
+    let said = assert_refused(&build(&path));
+    assert!(said.contains("boundary for: relation/9\n"), "{said}");
+    assert!(!said.contains("whole boundary"), "{said}");
+}
+
 /// Until the command can build, it says so rather than end as if it had.
 #[test]
 fn a_list_that_names_a_municipality_is_not_built_yet() {

@@ -18,6 +18,10 @@ w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
 w2 v1 t2020-01-01T00:00:00Z Nn3,n4,n1
 # A way that ends where it did not start.
 w3 v1 t2020-01-01T00:00:00Z Nn2,n5,n6
+# A closed way with tags of its own, which osmium makes an area of. It has the
+# id of Example Village, whose boundary is not whole, as a way and a relation
+# may.
+w5 v1 t2020-01-01T00:00:00Z Tlanduse=residential Nn2,n5,n6,n2
 
 # Example City. No boundary has its name:en as its name.
 r1 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%City,name:en=Example%20%Town Mw1@outer,w2@outer
@@ -35,3 +39,6 @@ r5 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7
 
 # A boundary whose ways are all here but do not close a ring.
 r6 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Open%20%Town Mw3@outer
+
+# A boundary drawn with that closed way.
+r7 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%Hamlet Mw5@outer
