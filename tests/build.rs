@@ -158,6 +158,50 @@ fn without_osmium_the_command_says_how_to_install_it() {
     assert!(said.contains("`mise install`"), "{said}");
 }
 
+#[test]
+fn a_boundary_that_lacks_a_way_is_refused_as_the_list_names_it() {
+    let said = assert_refused(&build(&list("lacking-way.txt", "Example Village\n")));
+    assert!(
+        said.contains("osmium cannot assemble the boundary of: Example Village\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_boundary_whose_ways_do_not_close_a_ring_is_refused() {
+    let said = assert_refused(&build(&list("open-ring.txt", "relation/6\n")));
+    assert!(
+        said.contains("osmium cannot assemble the boundary of: relation/6\n"),
+        "{said}"
+    );
+}
+
+#[test]
+fn every_boundary_that_is_not_whole_is_named() {
+    let path = list(
+        "not-whole.txt",
+        "Example Village\nExample City\nrelation/6\n",
+    );
+    let said = assert_refused(&build(&path));
+    assert!(
+        said.contains("boundary of: Example Village, relation/6\n"),
+        "{said}"
+    );
+}
+
+/// Whether a boundary is whole is asked only of a list whose every
+/// municipality is one boundary.
+#[test]
+fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
+    let path = list(
+        "unmatched-and-not-whole.txt",
+        "relation/9\nExample Village\n",
+    );
+    let said = assert_refused(&build(&path));
+    assert!(said.contains("boundary for: relation/9\n"), "{said}");
+    assert!(!said.contains("cannot assemble"), "{said}");
+}
+
 /// Until the command can build, it says so rather than end as if it had.
 #[test]
 fn a_list_that_names_a_municipality_is_not_built_yet() {

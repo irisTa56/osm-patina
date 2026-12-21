@@ -1,7 +1,9 @@
 //! The administrative boundaries an extract holds.
 
+use std::collections::HashSet;
 use std::fmt;
 
+use geojson::{FeatureCollection, GeoJson, JsonValue};
 use quick_xml::DeError;
 use serde::Deserialize;
 
@@ -21,6 +23,9 @@ struct Boundary {
     id: u64,
     #[serde(rename = "tag", default)]
     tags: Vec<Tag>,
+    /// Whether osmium assembled the boundary into an area.
+    #[serde(skip)]
+    whole: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,48 +87,102 @@ impl fmt::Display for SharedName {
     }
 }
 
+/// Why the municipalities of a list are not boundaries a map can be built
+/// from.
+#[derive(Debug)]
+pub(crate) enum Refusal<'list> {
+    /// Municipalities that are no boundary, in the order the list gives them,
+    /// and the names it gives that several boundaries have.
+    Unmatched {
+        lacking: Vec<&'list Municipality>,
+        shared_names: Vec<SharedName>,
+    },
+    /// Municipalities whose boundary osmium could not assemble into an area,
+    /// in the order the list gives them.
+    Incomplete(Vec<&'list Municipality>),
+}
+
+/// Why what osmium wrote cannot be read.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReadError {
+    #[error("the boundaries are not OSM XML: {0}")]
+    Relations(DeError),
+    #[error("the areas are not GeoJSON: {0}")]
+    Areas(geojson::Error),
+}
+
 impl Boundaries {
-    /// Reads an OSM XML document whose relations are all administrative
-    /// boundaries.
+    /// Reads the boundaries from an OSM XML document whose relations are all
+    /// administrative boundaries, and the areas osmium assembled from them
+    /// from a `GeoJSON` feature collection whose features carry osmium's `@type`
+    /// and `@id`.
     ///
     /// # Errors
     ///
-    /// Returns an error where the document is not OSM XML.
-    pub(crate) fn from_xml(xml: &[u8]) -> Result<Self, DeError> {
-        quick_xml::de::from_reader(xml)
+    /// Returns [`ReadError::Relations`] where the first is not OSM XML, and
+    /// [`ReadError::Areas`] where the second is not a `GeoJSON` feature
+    /// collection.
+    pub(crate) fn read(relations: &[u8], areas: &[u8]) -> Result<Self, ReadError> {
+        let mut boundaries: Self =
+            quick_xml::de::from_reader(relations).map_err(ReadError::Relations)?;
+        let areas = GeoJson::from_reader(areas)
+            .map_err(geojson::Error::from)
+            .and_then(FeatureCollection::try_from)
+            .map_err(ReadError::Areas)?;
+        // An area osmium assembles from a closed way has the type `way`, and
+        // its id may be a relation's.
+        let whole: HashSet<u64> = areas
+            .features
+            .iter()
+            .filter(|area| area.property("@type").and_then(JsonValue::as_str) == Some("relation"))
+            .filter_map(|area| area.property("@id").and_then(JsonValue::as_u64))
+            .collect();
+        for boundary in &mut boundaries.boundaries {
+            boundary.whole = whole.contains(&boundary.id);
+        }
+        Ok(boundaries)
     }
 
-    /// The municipalities of `list` that are none of these boundaries, in the
-    /// order it gives them.
-    pub(crate) fn lacking<'list>(&self, list: &'list MunicipalityList) -> Vec<&'list Municipality> {
-        list.municipalities()
-            .iter()
-            .filter(|municipality| {
-                !self
-                    .boundaries
-                    .iter()
-                    .any(|boundary| boundary.is_listed_as(municipality))
-            })
-            .collect()
-    }
-
-    /// The names `list` gives that several of these boundaries have, in the
-    /// order it gives them.
-    pub(crate) fn shared_names(&self, list: &MunicipalityList) -> Vec<SharedName> {
-        list.municipalities()
-            .iter()
-            .filter_map(|municipality| {
-                let boundaries: Vec<String> = self
-                    .boundaries
-                    .iter()
-                    .filter(|boundary| boundary.is_listed_as(municipality))
-                    .map(ToString::to_string)
-                    .collect();
-                (boundaries.len() > 1).then(|| SharedName {
+    /// Checks that each municipality of `list` is one of these boundaries
+    /// alone, and then that osmium assembled each of those boundaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Refusal::Unmatched`] where a municipality is none of these
+    /// boundaries or several, and otherwise [`Refusal::Incomplete`] where the
+    /// boundary of one was not assembled.
+    pub(crate) fn check<'list>(&self, list: &'list MunicipalityList) -> Result<(), Refusal<'list>> {
+        let mut lacking = Vec::new();
+        let mut shared_names = Vec::new();
+        let mut incomplete = Vec::new();
+        for municipality in list.municipalities() {
+            let matched: Vec<&Boundary> = self
+                .boundaries
+                .iter()
+                .filter(|boundary| boundary.is_listed_as(municipality))
+                .collect();
+            match matched.as_slice() {
+                [] => lacking.push(municipality),
+                [boundary] => {
+                    if !boundary.whole {
+                        incomplete.push(municipality);
+                    }
+                }
+                _ => shared_names.push(SharedName {
                     name: municipality.to_string(),
-                    boundaries,
-                })
-            })
-            .collect()
+                    boundaries: matched.iter().map(ToString::to_string).collect(),
+                }),
+            }
+        }
+        if !lacking.is_empty() || !shared_names.is_empty() {
+            return Err(Refusal::Unmatched {
+                lacking,
+                shared_names,
+            });
+        }
+        if !incomplete.is_empty() {
+            return Err(Refusal::Incomplete(incomplete));
+        }
+        Ok(())
     }
 }
