@@ -138,7 +138,7 @@ run = "lychee -v --config lychee.toml ."
 description = "Download a regional extract from Geofabrik, if it is newer than the one here"
 usage = '''
 arg "<region>" help="The region to download, such as asia/japan/kanto: pick one at https://download.geofabrik.de/ and take the directory its .osm.pbf link is in"
-flag "--dir <dir>" help="The directory to keep the extract in" default="extracts"
+flag "--dir <dir>" help="The directory to keep the extract in" default="data/extracts"
 '''
 run = '''
 set -eu
