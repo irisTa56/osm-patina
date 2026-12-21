@@ -12,6 +12,16 @@ n4 v1 t2020-01-01T00:00:00Z x0 y0.1
 # Two more points east of it, for a boundary that does not close.
 n5 v1 t2020-01-01T00:00:00Z x0.2 y0
 n6 v1 t2020-01-01T00:00:00Z x0.2 y0.1
+# Tagged objects inside Example City, some written without a version and a
+# timestamp, as in an extract written without metadata, and the nodes of the
+# ways among them.
+n100 v2 t2021-03-04T05:06:07Z Tamenity=bench x0.05 y0.05
+n101 Tshop=bakery x0.06 y0.05
+n102 v1 t2020-01-01T00:00:00Z x0.02 y0.02
+n103 v1 t2020-01-01T00:00:00Z x0.03 y0.02
+n104 v1 t2020-01-01T00:00:00Z x0.03 y0.03
+# A tagged node outside every boundary.
+n105 v1 t2020-01-01T00:00:00Z Tamenity=bench x0.5 y0.5
 
 # Example City's boundary, in two halves.
 w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
@@ -22,6 +32,10 @@ w3 v1 t2020-01-01T00:00:00Z Nn2,n5,n6
 # id of Example Village, whose boundary is not whole, as a way and a relation
 # may.
 w5 v1 t2020-01-01T00:00:00Z Tlanduse=residential Nn2,n5,n6,n2
+# Ways inside Example City, and the ring of a multipolygon there.
+w100 v3 t2022-01-01T00:00:00Z Thighway=footway Nn102,n103
+w101 Thighway=path Nn103,n104
+w102 Nn102,n103,n104,n102
 
 # Example City. No boundary has its name:en as its name.
 r1 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%City,name:en=Example%20%Town Mw1@outer,w2@outer
@@ -43,3 +57,7 @@ r6 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7
 # A boundary drawn with w5. The program reads only the ways boundaries are
 # drawn with, so without this one osmium would make no area of w5.
 r7 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%Hamlet Mw5@outer
+
+# A multipolygon inside Example City, written without a version and a
+# timestamp.
+r100 Ttype=multipolygon,landuse=grass Mw102@outer

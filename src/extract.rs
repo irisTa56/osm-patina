@@ -1,10 +1,16 @@
 //! The regional extract a map is built from, read by running osmium.
 
 use std::ffi::OsStr;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, ChildStdout, Command, Stdio};
 
+use tempfile::TempDir;
+
+use crate::area::Area;
 use crate::boundaries::{Boundaries, ReadError};
+use crate::feature::{Feature, FeatureError};
 
 /// A regional extract on disk, in a format osmium reads.
 #[derive(Debug)]
@@ -23,6 +29,12 @@ pub(crate) enum ExtractError {
     OsmiumFailed { stderr: String },
     #[error("what osmium wrote cannot be read: {0}")]
     OutputUnreadable(ReadError),
+    #[error("the area to cut to cannot be written for osmium: {0}")]
+    AreaUnwritable(std::io::Error),
+    #[error("what osmium exported cannot be read: {0}")]
+    FeatureUnreadable(#[from] FeatureError),
+    #[error("what osmium exported cannot be read: {0}")]
+    ExportUnreadable(std::io::Error),
 }
 
 impl Extract {
@@ -79,6 +91,125 @@ impl Extract {
             file.as_os_str(),
         ])?;
         Boundaries::read(&relations, &areas).map_err(ExtractError::OutputUnreadable)
+    }
+
+    /// Cuts the extract to `area`, keeping each node inside it, and whole
+    /// each way with a node inside it and each multipolygon with a member
+    /// inside it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExtractError::NoScratch`] where no directory can be made for
+    /// the cut, [`ExtractError::AreaUnwritable`] where the area cannot be
+    /// written there, and [`ExtractError::OsmiumNotRun`] or
+    /// [`ExtractError::OsmiumFailed`] where osmium does not cut it.
+    pub(crate) fn cut(&self, area: &Area) -> Result<Cut, ExtractError> {
+        let scratch = tempfile::tempdir().map_err(ExtractError::NoScratch)?;
+        let polygon = scratch.path().join("area.geojson");
+        area.write(&polygon).map_err(ExtractError::AreaUnwritable)?;
+        let file = scratch.path().join("cut.osm.pbf");
+        // `smart` completes the multipolygons the area reaches into, which the
+        // default `complete_ways` leaves without the ways outside it, so that
+        // osmium assembles them whole:
+        // https://docs.osmcode.org/osmium/latest/osmium-extract.html
+        osmium(&[
+            OsStr::new("extract"),
+            OsStr::new("--no-progress"),
+            OsStr::new("--strategy=smart"),
+            OsStr::new("--polygon"),
+            polygon.as_os_str(),
+            OsStr::new("--output"),
+            file.as_os_str(),
+            self.path.as_os_str(),
+        ])?;
+        Ok(Cut { scratch, file })
+    }
+}
+
+/// The part of an extract cut to an area, kept in a directory of its own
+/// until it is dropped.
+#[derive(Debug)]
+pub(crate) struct Cut {
+    scratch: TempDir,
+    file: PathBuf,
+}
+
+impl Cut {
+    /// Starts osmium exporting the features of the cut, which the returned
+    /// iterator reads as osmium writes them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ExtractError::NoScratch`] where no file can be made for what
+    /// osmium says, and [`ExtractError::OsmiumNotRun`] where osmium does not
+    /// start.
+    pub(crate) fn features(&self) -> Result<Features, ExtractError> {
+        // A file rather than a pipe, which osmium could fill while the export
+        // is read, and then wait on.
+        let stderr = self.scratch.path().join("export.stderr");
+        let mut child = Command::new("osmium")
+            .args([
+                OsStr::new("export"),
+                OsStr::new("--no-progress"),
+                OsStr::new("--attributes=type,id,version,timestamp"),
+                OsStr::new("--format-option=print_record_separator=false"),
+                OsStr::new("-f"),
+                OsStr::new("geojsonseq"),
+                self.file.as_os_str(),
+            ])
+            .stdout(Stdio::piped())
+            .stderr(File::create(&stderr).map_err(ExtractError::NoScratch)?)
+            .spawn()
+            .map_err(ExtractError::OsmiumNotRun)?;
+        let stdout = child.stdout.take().expect("osmium's output is piped");
+        Ok(Features {
+            child,
+            lines: Some(BufReader::new(stdout).lines()),
+            stderr,
+        })
+    }
+}
+
+/// The features osmium exports from a cut, as it writes them.
+#[derive(Debug)]
+pub(crate) struct Features {
+    child: Child,
+    /// `None` once osmium's output has been read to its end.
+    lines: Option<Lines<BufReader<ChildStdout>>>,
+    stderr: PathBuf,
+}
+
+impl Iterator for Features {
+    type Item = Result<Feature, ExtractError>;
+
+    /// The next feature, and once osmium's output ends, whether osmium failed.
+    fn next(&mut self) -> Option<Self::Item> {
+        let lines = self.lines.as_mut()?;
+        match lines.next() {
+            Some(Ok(line)) => Some(Feature::from_geojson(&line).map_err(ExtractError::from)),
+            Some(Err(error)) => {
+                self.lines = None;
+                Some(Err(ExtractError::ExportUnreadable(error)))
+            }
+            None => {
+                self.lines = None;
+                self.exit().err().map(Err)
+            }
+        }
+    }
+}
+
+impl Features {
+    /// Waits for osmium, and returns what it said where it failed.
+    fn exit(&mut self) -> Result<(), ExtractError> {
+        let status = self.child.wait().map_err(ExtractError::OsmiumNotRun)?;
+        if status.success() {
+            return Ok(());
+        }
+        let stderr = std::fs::read_to_string(&self.stderr).unwrap_or_default();
+        Err(ExtractError::OsmiumFailed {
+            stderr: stderr.trim().to_owned(),
+        })
     }
 }
 

@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::LazyLock;
 
+use arrow_array::{Array, BinaryArray, Int64Array, RecordBatch, StringArray};
+use geojson::JsonValue;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+
 /// `tests/fixtures/municipalities.opl` as the PBF file an extract is.
 static EXTRACT: LazyLock<PathBuf> = LazyLock::new(|| {
     let path = scratch("municipalities.osm.pbf");
@@ -23,7 +27,8 @@ fn scratch(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
-/// `osm-patina build` on the extract at `extract` and the list at `list`.
+/// `osm-patina build` on the extract at `extract` and the list at `list`,
+/// writing beside the list.
 fn command(extract: &Path, list: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_osm-patina"));
     command
@@ -31,8 +36,71 @@ fn command(extract: &Path, list: &Path) -> Command {
         .arg("--extract")
         .arg(extract)
         .arg("--municipalities")
-        .arg(list);
+        .arg(list)
+        .arg("--output")
+        .arg(output(list));
     command
+}
+
+/// Where the command run on the list at `list` writes.
+fn output(list: &Path) -> PathBuf {
+    list.with_extension("parquet")
+}
+
+/// A feature as the command writes it: its object's type, id, version, and
+/// timestamp in seconds since 1970, and its geometry as WKB.
+#[derive(Debug)]
+struct Written {
+    osm_type: String,
+    osm_id: i64,
+    version: i64,
+    timestamp: i64,
+    geometry: Vec<u8>,
+}
+
+impl Written {
+    /// The type, id, version, and timestamp of the feature.
+    fn object(&self) -> (&str, i64, i64, i64) {
+        (&self.osm_type, self.osm_id, self.version, self.timestamp)
+    }
+}
+
+/// The features the command run on the list at `list` wrote.
+fn written(list: &Path) -> Vec<Written> {
+    let file = fs::File::open(output(list)).expect("the command wrote its output");
+    let batches = ParquetRecordBatchReaderBuilder::try_new(file)
+        .expect("the output is Parquet")
+        .build()
+        .expect("the output can be read");
+    let mut written = Vec::new();
+    for batch in batches {
+        let batch = batch.expect("a batch of the output can be read");
+        let osm_types = column::<StringArray>(&batch, "osm_type");
+        let osm_ids = column::<Int64Array>(&batch, "osm_id");
+        let versions = column::<Int64Array>(&batch, "version");
+        let timestamps = column::<Int64Array>(&batch, "timestamp");
+        let geometries = column::<BinaryArray>(&batch, "geometry");
+        for row in 0..batch.num_rows() {
+            written.push(Written {
+                osm_type: osm_types.value(row).to_owned(),
+                osm_id: osm_ids.value(row),
+                version: versions.value(row),
+                timestamp: timestamps.value(row),
+                geometry: geometries.value(row).to_vec(),
+            });
+        }
+    }
+    written
+}
+
+/// The column of `batch` named `name`, as an array of type `A`.
+fn column<'batch, A: 'static>(batch: &'batch RecordBatch, name: &str) -> &'batch A {
+    batch
+        .column_by_name(name)
+        .unwrap_or_else(|| panic!("the output has no column {name}"))
+        .as_any()
+        .downcast_ref()
+        .unwrap_or_else(|| panic!("the output's column {name} is not of the type expected"))
 }
 
 /// Runs `osm-patina build` on the fixture's extract and the list at `list`.
@@ -202,9 +270,144 @@ fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
     assert!(!said.contains("cannot assemble"), "{said}");
 }
 
-/// Until the command can build, it says so rather than end as if it had.
+/// Until the command can cut to several municipalities, it says so rather
+/// than build the map of one of them.
 #[test]
-fn a_list_that_names_a_municipality_is_not_built_yet() {
-    let said = assert_refused(&build(&list("one.txt", "Example City\nrelation/1\n")));
-    assert!(said.contains("cannot build an archive yet"), "{said}");
+fn a_list_of_two_municipalities_is_not_built_yet() {
+    let path = list("two.txt", "Example City\nExample Hamlet\n");
+    let said = assert_refused(&build(&path));
+    assert!(
+        said.contains("cannot build the map of more than one municipality yet"),
+        "{said}"
+    );
+    assert!(!output(&path).exists(), "it wrote a map");
+}
+
+#[test]
+fn the_tagged_objects_inside_one_municipality_are_written_with_their_metadata() {
+    let path = list("one.txt", "Example City\n");
+    let output = build(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let written = written(&path);
+    let objects: Vec<_> = written.iter().map(Written::object).collect();
+    for object in [
+        ("node", 100, 2, 1_614_834_367),
+        ("way", 100, 3, 1_640_995_200),
+    ] {
+        assert!(
+            objects.contains(&object),
+            "{object:?} is not in {objects:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tagged_object_outside_the_municipality_is_not_written() {
+    let path = list("outside.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the build failed");
+    let written = written(&path);
+    assert!(
+        !written
+            .iter()
+            .any(|feature| feature.osm_type == "node" && feature.osm_id == 105),
+        "node 105 lies outside Example City"
+    );
+}
+
+/// An object without a version or a timestamp is written with 0 for each,
+/// which no object in OSM has (A002).
+#[test]
+fn objects_without_a_version_or_a_timestamp_are_written_with_0_for_each() {
+    let path = list("no-metadata.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the build failed");
+    let written = written(&path);
+    let objects: Vec<_> = written.iter().map(Written::object).collect();
+    for object in [
+        ("node", 101, 0, 0),
+        ("way", 101, 0, 0),
+        ("relation", 100, 0, 0),
+    ] {
+        assert!(
+            objects.contains(&object),
+            "{object:?} is not in {objects:?}"
+        );
+    }
+}
+
+/// A point is written as WKB in longitude and latitude, as `GeoParquet` has it.
+#[test]
+fn a_point_is_written_as_wkb_of_its_longitude_and_latitude() {
+    let path = list("point.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the build failed");
+    let written = written(&path);
+    let bench = written
+        .iter()
+        .find(|feature| feature.osm_type == "node" && feature.osm_id == 100)
+        .expect("node 100 is written");
+    // Little-endian, type 1 (Point), then x and y.
+    let mut wkb = vec![1, 1, 0, 0, 0];
+    wkb.extend(0.05_f64.to_le_bytes());
+    wkb.extend(0.05_f64.to_le_bytes());
+    assert_eq!(bench.geometry, wkb, "node 100 lies at 0.05, 0.05");
+}
+
+/// The file says it is `GeoParquet`, and which column holds the geometry, as
+/// tylertoo looks for: <https://geoparquet.org/releases/v1.1.0/>
+#[test]
+fn the_output_is_geoparquet_with_its_geometry_in_one_column() {
+    let path = list("geo.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the build failed");
+    let file = fs::File::open(output(&path)).expect("the command wrote its output");
+    let reader = ParquetRecordBatchReaderBuilder::try_new(file).expect("the output is Parquet");
+    let geo = reader
+        .metadata()
+        .file_metadata()
+        .key_value_metadata()
+        .and_then(|pairs| pairs.iter().find(|pair| pair.key == "geo"))
+        .and_then(|pair| pair.value.as_deref())
+        .expect("the output has GeoParquet's metadata");
+    let geo: JsonValue = geo.parse().expect("GeoParquet's metadata is JSON");
+    assert_eq!(geo["version"], "1.1.0", "{geo}");
+    assert_eq!(geo["primary_column"], "geometry", "{geo}");
+    assert_eq!(geo["columns"]["geometry"]["encoding"], "WKB", "{geo}");
+}
+
+/// The command says how many features it wrote, and where.
+#[test]
+fn the_command_reports_how_many_features_it_wrote_and_where() {
+    let path = list("report.txt", "Example City\n");
+    let output_of_build = build(&path);
+    assert!(output_of_build.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output_of_build.stderr);
+    let expected = format!(
+        "wrote {} features to {}",
+        written(&path).len(),
+        output(&path).display()
+    );
+    assert!(said.contains(&expected), "{said}");
+}
+
+#[test]
+fn an_output_that_cannot_be_written_is_refused_by_its_path() {
+    let list = list("unwritable-output.txt", "Example City\n");
+    let output_path = scratch("no-such-directory/map.parquet");
+    let output = Command::new(env!("CARGO_BIN_EXE_osm-patina"))
+        .arg("build")
+        .arg("--extract")
+        .arg(&*EXTRACT)
+        .arg("--municipalities")
+        .arg(&list)
+        .arg("--output")
+        .arg(&output_path)
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("no-such-directory/map.parquet cannot be written"),
+        "{said}"
+    );
 }

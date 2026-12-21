@@ -1,8 +1,11 @@
 //! OSM Patina builds the OpenStreetMap features of chosen municipalities into
 //! a map coloured by how long each has gone without an edit.
 
+mod area;
 mod boundaries;
 mod extract;
+mod feature;
+mod geoparquet;
 mod municipality_list;
 
 use std::path::{Path, PathBuf};
@@ -10,8 +13,10 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::area::Area;
 use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Extract, ExtractError};
+use crate::geoparquet::{GeoParquetWriter, WriteError};
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 
 /// Shows where OpenStreetMap features have gone longest without an edit.
@@ -40,9 +45,12 @@ struct Build {
     /// lines and lines that start with `#` are skipped.
     #[arg(long, value_name = "FILE")]
     municipalities: PathBuf,
+    /// The file to write the map's features to, as `GeoParquet`
+    #[arg(long, value_name = "FILE")]
+    output: PathBuf,
 }
 
-/// Why no archive is built.
+/// Why no map is built.
 #[derive(Debug, thiserror::Error)]
 enum BuildError {
     #[error(transparent)]
@@ -57,8 +65,10 @@ enum BuildError {
     },
     #[error("osmium cannot assemble the boundary of: {}", joined(.0))]
     Incomplete(Vec<Municipality>),
-    #[error("osm-patina cannot build an archive yet")]
-    NotYet,
+    #[error(transparent)]
+    Write(#[from] WriteError),
+    #[error("osm-patina cannot build the map of more than one municipality yet")]
+    Several,
 }
 
 /// Says, for each municipality that does not match one boundary of the extract
@@ -85,8 +95,9 @@ fn joined(municipalities: &[Municipality]) -> String {
 impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
-        let boundaries = Extract::new(self.extract.clone()).boundaries()?;
-        boundaries.check(&list).map_err(|refusal| match refusal {
+        let extract = Extract::new(self.extract.clone());
+        let boundaries = extract.boundaries()?;
+        let areas = boundaries.check(&list).map_err(|refusal| match refusal {
             Refusal::Unmatched {
                 lacking,
                 shared_names,
@@ -99,7 +110,17 @@ impl Build {
                 BuildError::Incomplete(incomplete.into_iter().cloned().collect())
             }
         })?;
-        Err(BuildError::NotYet)
+        let [boundary] = areas.as_slice() else {
+            return Err(BuildError::Several);
+        };
+        let cut = extract.cut(&Area::new((*boundary).clone()))?;
+        let mut writer = GeoParquetWriter::create(&self.output)?;
+        for feature in cut.features()? {
+            writer.write(&feature?)?;
+        }
+        let written = writer.finish()?;
+        eprintln!("wrote {written} features to {}", self.output.display());
+        Ok(())
     }
 }
 
