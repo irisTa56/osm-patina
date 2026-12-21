@@ -12,6 +12,7 @@ use parquet::basic::{Compression, ZstdLevel};
 use parquet::errors::ParquetError;
 use parquet::file::metadata::KeyValue;
 use parquet::file::properties::WriterProperties;
+use tempfile::TempPath;
 
 use crate::feature::Feature;
 
@@ -38,8 +39,13 @@ static SCHEMA: LazyLock<Arc<Schema>> = LazyLock::new(|| {
 });
 
 /// A `GeoParquet` file being written, one feature at a time.
+///
+/// It is written beside its path and moved there once whole, so a build that
+/// fails leaves the file that was there before it.
 pub(crate) struct GeoParquetWriter {
     path: PathBuf,
+    /// The file being written, which is removed if it is dropped unfinished.
+    partial: TempPath,
     writer: ArrowWriter<File>,
     osm_types: StringBuilder,
     osm_ids: Int64Builder,
@@ -74,17 +80,27 @@ pub(crate) enum WriteError {
 }
 
 impl GeoParquetWriter {
-    /// Creates the file at `path`, replacing any there.
+    /// Starts the file that [`Self::finish`] puts at `path`.
     ///
     /// # Errors
     ///
-    /// Returns [`WriteError::Unwritable`] where the file cannot be created,
-    /// and [`WriteError::Parquet`] where its header cannot be written.
+    /// Returns [`WriteError::Unwritable`] where no file can be created in
+    /// the directory of `path`, and [`WriteError::Parquet`] where its header
+    /// cannot be written.
     pub(crate) fn create(path: &Path) -> Result<Self, WriteError> {
-        let file = File::create(path).map_err(|source| WriteError::Unwritable {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        // In the same directory, so that moving it to `path` is a rename.
+        let directory = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        };
+        let (file, partial) = tempfile::Builder::new()
+            .prefix(".osm-patina-")
+            .tempfile_in(directory)
+            .map_err(|source| WriteError::Unwritable {
+                path: path.to_path_buf(),
+                source,
+            })?
+            .into_parts();
         let properties = WriterProperties::builder()
             .set_compression(Compression::ZSTD(ZstdLevel::default()))
             .build();
@@ -98,6 +114,7 @@ impl GeoParquetWriter {
         writer.append_key_value_metadata(KeyValue::new("geo".to_owned(), GEO.to_owned()));
         Ok(Self {
             path: path.to_path_buf(),
+            partial,
             writer,
             osm_types: StringBuilder::new(),
             osm_ids: Int64Builder::new(),
@@ -137,19 +154,33 @@ impl GeoParquetWriter {
         Ok(())
     }
 
-    /// Writes what is held and the file's footer, and returns how many
-    /// features the file holds.
+    /// Writes what is held and the file's footer, moves the file to its
+    /// path, replacing any there, and returns how many features it holds.
     ///
     /// # Errors
     ///
-    /// Returns [`WriteError::Parquet`] where either cannot be written.
+    /// Returns [`WriteError::Parquet`] where what is held or the footer
+    /// cannot be written, and [`WriteError::Unwritable`] where the file
+    /// cannot be moved to its path.
     pub(crate) fn finish(mut self) -> Result<usize, WriteError> {
         self.flush()?;
-        let path = self.path;
-        self.writer
-            .close()
-            .map_err(|source| WriteError::Parquet { path, source })?;
-        Ok(self.written)
+        let Self {
+            path,
+            partial,
+            writer,
+            written,
+            ..
+        } = self;
+        if let Err(source) = writer.close() {
+            return Err(WriteError::Parquet { path, source });
+        }
+        partial
+            .persist(&path)
+            .map_err(|error| WriteError::Unwritable {
+                path,
+                source: error.error,
+            })?;
+        Ok(written)
     }
 
     /// Writes the features held as one batch.
@@ -176,5 +207,43 @@ impl GeoParquetWriter {
             path: self.path.clone(),
             source,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+
+    /// More features than one batch holds are all written, and counted.
+    #[test]
+    fn features_past_one_batch_are_all_written_and_counted() {
+        let directory = tempfile::tempdir().expect("a directory for the test");
+        let path = directory.path().join("features.parquet");
+        let mut writer = GeoParquetWriter::create(&path).expect("the file is created");
+        let total = BATCH * 2 + 1;
+        for id in 0..total {
+            let feature = Feature::from_geojson(&format!(
+                r#"{{"type":"Feature","geometry":{{"type":"Point","coordinates":[0.0,0.0]}},"properties":{{"@type":"node","@id":{id},"@version":1,"@timestamp":0}}}}"#
+            ))
+            .expect("the line is a feature");
+            writer.write(&feature).expect("the feature is written");
+        }
+        assert_eq!(
+            writer.finish().expect("the file is finished"),
+            total,
+            "the count"
+        );
+        let file = File::open(&path).expect("the file is at its path");
+        let rows = SerializedFileReader::new(file)
+            .expect("the file is Parquet")
+            .metadata()
+            .file_metadata()
+            .num_rows();
+        assert_eq!(
+            usize::try_from(rows).ok(),
+            Some(total),
+            "the rows in the file"
+        );
     }
 }

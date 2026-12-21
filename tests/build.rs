@@ -1,6 +1,7 @@
 //! Runs the command that builds the archive, as a developer would.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::LazyLock;
@@ -49,7 +50,7 @@ fn output(list: &Path) -> PathBuf {
 
 /// A feature as the command writes it: its object's type, id, version, and
 /// timestamp in seconds since 1970, and its geometry as WKB.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 struct Written {
     osm_type: String,
     osm_id: i64,
@@ -409,5 +410,79 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     assert!(
         said.contains("no-such-directory/map.parquet cannot be written"),
         "{said}"
+    );
+}
+
+/// A directory holding an `osmium` that passes every call through to the real
+/// one, except the final export of the features, which it cuts short: it
+/// prints the first lines of what the real one prints, then fails.
+fn failing_export_path(name: &str) -> std::ffi::OsString {
+    let path_var = std::env::var_os("PATH").expect("the test has a PATH");
+    let real = std::env::split_paths(&path_var)
+        .map(|directory| directory.join("osmium"))
+        .find(|candidate| candidate.is_file())
+        .expect("osmium, which `mise install` installs, is on PATH");
+    let directory = scratch(name);
+    fs::create_dir_all(&directory).expect("the stub's directory is created");
+    let stub = directory.join("osmium");
+    let real = real.display();
+    fs::write(
+        &stub,
+        format!(
+            "#!/bin/sh\n\
+             for argument in \"$@\"; do\n\
+             \tcase \"$argument\" in\n\
+             \t--attributes=type,id,version,timestamp)\n\
+             \t\t'{real}' \"$@\" | head -n 3\n\
+             \t\techo 'stub osmium: the export broke off' >&2\n\
+             \t\texit 1;;\n\
+             \tesac\n\
+             done\n\
+             exec '{real}' \"$@\"\n"
+        ),
+    )
+    .expect("the stub is written");
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755))
+        .expect("the stub is made executable");
+    let mut paths = vec![directory];
+    paths.extend(std::env::split_paths(&path_var));
+    std::env::join_paths(paths).expect("the stub's directory can join PATH")
+}
+
+/// A build that fails leaves what was at `--output` as it was.
+#[test]
+fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
+    let path = list("failing-build.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the first build failed");
+    let before = written(&path);
+    assert!(!before.is_empty(), "the first build wrote no feature");
+    let failing = command(&EXTRACT, &path)
+        .env("PATH", failing_export_path("failing-export"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&failing);
+    assert!(said.contains("stub osmium: the export broke off"), "{said}");
+    assert_eq!(
+        written(&path),
+        before,
+        "the failed build changed the earlier output"
+    );
+}
+
+/// A list that names a municipality twice, by name and by id, names one.
+#[test]
+fn a_municipality_named_twice_is_built_as_one() {
+    let path = list("named-twice.txt", "Example City\nrelation/1\n");
+    let output = build(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        written(&path)
+            .iter()
+            .any(|feature| feature.osm_type == "node" && feature.osm_id == 100),
+        "node 100 is not written"
     );
 }

@@ -149,7 +149,8 @@ impl Boundaries {
 
     /// Checks that each municipality of `list` is one of these boundaries
     /// alone, and then that osmium assembled each of those boundaries, and
-    /// returns their areas, in the order the list gives them.
+    /// returns the area of each, once however many lines name it, in the
+    /// order the list first names them.
     ///
     /// # Errors
     ///
@@ -163,6 +164,7 @@ impl Boundaries {
         let mut lacking = Vec::new();
         let mut shared_names = Vec::new();
         let mut incomplete = Vec::new();
+        let mut matched_ids = Vec::new();
         let mut areas = Vec::new();
         for municipality in list.municipalities() {
             let matched: Vec<&Boundary> = self
@@ -173,7 +175,11 @@ impl Boundaries {
             match matched.as_slice() {
                 [] => lacking.push(municipality),
                 [boundary] => match &boundary.area {
-                    Some(area) => areas.push(area),
+                    Some(_) if matched_ids.contains(&boundary.id) => {}
+                    Some(area) => {
+                        matched_ids.push(boundary.id);
+                        areas.push(area);
+                    }
                     None => incomplete.push(municipality),
                 },
                 _ => shared_names.push(SharedName {
