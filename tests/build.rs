@@ -162,7 +162,7 @@ fn without_osmium_the_command_says_how_to_install_it() {
 fn a_boundary_that_lacks_a_way_is_refused_as_the_list_names_it() {
     let said = assert_refused(&build(&list("lacking-way.txt", "Example Village\n")));
     assert!(
-        said.contains("does not hold the whole boundary of: Example Village\n"),
+        said.contains("osmium cannot assemble the boundary of: Example Village\n"),
         "{said}"
     );
 }
@@ -171,7 +171,7 @@ fn a_boundary_that_lacks_a_way_is_refused_as_the_list_names_it() {
 fn a_boundary_whose_ways_do_not_close_a_ring_is_refused() {
     let said = assert_refused(&build(&list("open-ring.txt", "relation/6\n")));
     assert!(
-        said.contains("does not hold the whole boundary of: relation/6\n"),
+        said.contains("osmium cannot assemble the boundary of: relation/6\n"),
         "{said}"
     );
 }
@@ -199,7 +199,7 @@ fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
     );
     let said = assert_refused(&build(&path));
     assert!(said.contains("boundary for: relation/9\n"), "{said}");
-    assert!(!said.contains("whole boundary"), "{said}");
+    assert!(!said.contains("cannot assemble"), "{said}");
 }
 
 /// Until the command can build, it says so rather than end as if it had.

@@ -55,11 +55,8 @@ enum BuildError {
         lacking: Vec<Municipality>,
         shared_names: Vec<SharedName>,
     },
-    #[error("{} does not hold the whole boundary of: {}", extract.display(), joined(incomplete))]
-    Incomplete {
-        extract: PathBuf,
-        incomplete: Vec<Municipality>,
-    },
+    #[error("osmium cannot assemble the boundary of: {}", joined(.0))]
+    Incomplete(Vec<Municipality>),
     #[error("osm-patina cannot build an archive yet")]
     NotYet,
 }
@@ -98,10 +95,9 @@ impl Build {
                 lacking: lacking.into_iter().cloned().collect(),
                 shared_names,
             },
-            Refusal::Incomplete(incomplete) => BuildError::Incomplete {
-                extract: self.extract.clone(),
-                incomplete: incomplete.into_iter().cloned().collect(),
-            },
+            Refusal::Incomplete(incomplete) => {
+                BuildError::Incomplete(incomplete.into_iter().cloned().collect())
+            }
         })?;
         Err(BuildError::NotYet)
     }
