@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::boundaries::SharedName;
+use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Extract, ExtractError};
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 
@@ -55,6 +55,11 @@ enum BuildError {
         lacking: Vec<Municipality>,
         shared_names: Vec<SharedName>,
     },
+    #[error("{} does not hold the whole boundary of: {}", extract.display(), joined(incomplete))]
+    Incomplete {
+        extract: PathBuf,
+        incomplete: Vec<Municipality>,
+    },
     #[error("osm-patina cannot build an archive yet")]
     NotYet,
 }
@@ -64,30 +69,40 @@ enum BuildError {
 fn unmatched(extract: &Path, lacking: &[Municipality], shared_names: &[SharedName]) -> String {
     let mut problems = Vec::new();
     if !lacking.is_empty() {
-        let lacking: Vec<String> = lacking.iter().map(ToString::to_string).collect();
         problems.push(format!(
             "{} holds no administrative boundary for: {}",
             extract.display(),
-            lacking.join(", ")
+            joined(lacking)
         ));
     }
     problems.extend(shared_names.iter().map(ToString::to_string));
     problems.join("\n")
 }
 
+/// Writes municipalities as the list names them, separated by commas.
+fn joined(municipalities: &[Municipality]) -> String {
+    let municipalities: Vec<String> = municipalities.iter().map(ToString::to_string).collect();
+    municipalities.join(", ")
+}
+
 impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
         let boundaries = Extract::new(self.extract.clone()).boundaries()?;
-        let lacking = boundaries.lacking(&list);
-        let shared_names = boundaries.shared_names(&list);
-        if !lacking.is_empty() || !shared_names.is_empty() {
-            return Err(BuildError::Unmatched {
+        boundaries.check(&list).map_err(|refusal| match refusal {
+            Refusal::Unmatched {
+                lacking,
+                shared_names,
+            } => BuildError::Unmatched {
                 extract: self.extract.clone(),
                 lacking: lacking.into_iter().cloned().collect(),
                 shared_names,
-            });
-        }
+            },
+            Refusal::Incomplete(incomplete) => BuildError::Incomplete {
+                extract: self.extract.clone(),
+                incomplete: incomplete.into_iter().cloned().collect(),
+            },
+        })?;
         Err(BuildError::NotYet)
     }
 }

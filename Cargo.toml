@@ -8,8 +8,10 @@ publish = false
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+geojson = "1.0.0"
 quick-xml = { version = "0.42.0", features = ["serialize"] }
 serde = { version = "1.0.230", features = ["derive"] }
+tempfile = "3.27.0"
 thiserror = "2.0.21"
 
 # The lints of BeautifulRust's `lints/lints.toml`, less those it marks as
