@@ -103,7 +103,7 @@ Adding municipalities builds the archive again over all of them, rather than bui
 - **Risks**:
   - tylertoo is young, and a release can change what it drops or merges, as its documentation describes for one after 0.8.0; the report and the end-to-end test show a change at zoom 16, and the end-to-end test one that merges features further out, but a change in how much is thinned further out shows nowhere.
   - tylertoo has not been installed on CI's Linux runner, which CI would show by failing at install.
-  - No crate has been tried writing GeoParquet that tylertoo reads, where the trial wrote it with DuckDB; without one, DuckDB would run as another program.
+  - The `parquet` crate 60.2.0 wrote GeoParquet that tylertoo 0.9.2 read, keeping every object at zoom 16 (2026-12-21), but a later release of either can stop that, which the end-to-end test shows by failing to build; DuckDB, which the trial wrote it with, would then run as another program.
   - At about zoom 14, where a 5 km view sits, tylertoo's tiles held fewer features than tippecanoe's, 39,689 of the 5 km square's 108,074 against 74,381, so more of them show only once the map is zoomed in.
   - How the map looks further out with the oldest preferred has not been seen: it can keep a small old feature in place of a road or a larger area, and wherever a zoom is thinned, an old feature can still be missing while a newer one elsewhere stays.
   - Building a prefecture's worth takes about five minutes, and every municipality added or every newer extract takes that again; writing GeoParquet and reading zoom 16 back to compare it with what was written add to that.
