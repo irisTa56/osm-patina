@@ -13,5 +13,6 @@ mise.lock
 # cargo's build output.
 /target
 
-# Where `extract:fetch` keeps the extracts it downloads.
-/extracts/
+# Data a developer keeps beside the repository, such as the extracts
+# `extract:fetch` downloads.
+/data/
