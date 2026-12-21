@@ -7,12 +7,17 @@ license = "MIT"
 publish = false
 
 [dependencies]
+arrow-array = "60.2.0"
+arrow-schema = "60.2.0"
 clap = { version = "4.6.10", features = ["derive"] }
+geo-types = "0.7.21"
 geojson = "1.0.0"
+parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
 quick-xml = { version = "0.42.0", features = ["serialize"] }
 serde = { version = "1.0.230", features = ["derive"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+wkb = "0.9.3"
 
 # The lints of BeautifulRust's `lints/lints.toml`, less those it marks as
 # fitting a library only (two of which, `missing_panics_doc` and

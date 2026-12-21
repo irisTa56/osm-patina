@@ -10,3 +10,14 @@ unmaintained = "all"
 # before it merges and removes the entry with it, rather than leaving it to
 # pass the crate unnoticed if another dependency brings it back.
 unused-ignored-advisory = "deny"
+# Each entry is one advisory by its id, so another advisory against the same
+# crate, a vulnerability among them, still fails the check.
+ignore = [
+    # chrono is unmaintained. parquet and arrow-array, which write the
+    # GeoParquet tylertoo reads, depend on it with no feature that leaves it
+    # out, and so does the geoparquet crate, built on them. parquet has dropped
+    # it on its main branch (apache/arrow-rs#12345) and arrow-array has not
+    # yet (apache/arrow-rs#9183); once neither brings it in, the check above
+    # fails on this entry.
+    { id = "RUSTSEC-2026-0543", reason = "chrono comes only through parquet and arrow-array, which cannot leave it out yet" },
+]

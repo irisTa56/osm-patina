@@ -1,9 +1,9 @@
 //! The administrative boundaries an extract holds.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fmt;
 
-use geojson::{FeatureCollection, GeoJson, JsonValue};
+use geojson::{FeatureCollection, GeoJson, Geometry, JsonValue};
 use quick_xml::DeError;
 use serde::Deserialize;
 
@@ -23,9 +23,10 @@ struct Boundary {
     id: u64,
     #[serde(rename = "tag", default)]
     tags: Vec<Tag>,
-    /// Whether osmium assembled the boundary into an area.
+    /// The area osmium assembled the boundary into, which it does only for
+    /// a boundary whose ways are all there and close its rings.
     #[serde(skip)]
-    whole: bool,
+    area: Option<Geometry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -131,30 +132,40 @@ impl Boundaries {
             .map_err(ReadError::Areas)?;
         // An area osmium assembles from a closed way has the type `way`, and
         // its id may be a relation's.
-        let whole: HashSet<u64> = areas
+        let mut areas: HashMap<u64, Geometry> = areas
             .features
-            .iter()
+            .into_iter()
             .filter(|area| area.property("@type").and_then(JsonValue::as_str) == Some("relation"))
-            .filter_map(|area| area.property("@id").and_then(JsonValue::as_u64))
+            .filter_map(|area| {
+                let id = area.property("@id").and_then(JsonValue::as_u64)?;
+                Some((id, area.geometry?))
+            })
             .collect();
         for boundary in &mut boundaries.boundaries {
-            boundary.whole = whole.contains(&boundary.id);
+            boundary.area = areas.remove(&boundary.id);
         }
         Ok(boundaries)
     }
 
     /// Checks that each municipality of `list` is one of these boundaries
-    /// alone, and then that osmium assembled each of those boundaries.
+    /// alone, and then that osmium assembled each of those boundaries, and
+    /// returns the area of each, once however many lines name it, in the
+    /// order the list first names them.
     ///
     /// # Errors
     ///
     /// Returns [`Refusal::Unmatched`] where a municipality is none of these
     /// boundaries or several, and otherwise [`Refusal::Incomplete`] where the
     /// boundary of one was not assembled.
-    pub(crate) fn check<'list>(&self, list: &'list MunicipalityList) -> Result<(), Refusal<'list>> {
+    pub(crate) fn check<'list>(
+        &self,
+        list: &'list MunicipalityList,
+    ) -> Result<Vec<&Geometry>, Refusal<'list>> {
         let mut lacking = Vec::new();
         let mut shared_names = Vec::new();
         let mut incomplete = Vec::new();
+        let mut matched_ids = Vec::new();
+        let mut areas = Vec::new();
         for municipality in list.municipalities() {
             let matched: Vec<&Boundary> = self
                 .boundaries
@@ -163,11 +174,14 @@ impl Boundaries {
                 .collect();
             match matched.as_slice() {
                 [] => lacking.push(municipality),
-                [boundary] => {
-                    if !boundary.whole {
-                        incomplete.push(municipality);
+                [boundary] => match &boundary.area {
+                    Some(_) if matched_ids.contains(&boundary.id) => {}
+                    Some(area) => {
+                        matched_ids.push(boundary.id);
+                        areas.push(area);
                     }
-                }
+                    None => incomplete.push(municipality),
+                },
                 _ => shared_names.push(SharedName {
                     name: municipality.to_string(),
                     boundaries: matched.iter().map(ToString::to_string).collect(),
@@ -183,6 +197,6 @@ impl Boundaries {
         if !incomplete.is_empty() {
             return Err(Refusal::Incomplete(incomplete));
         }
-        Ok(())
+        Ok(areas)
     }
 }
