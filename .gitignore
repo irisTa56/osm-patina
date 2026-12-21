@@ -14,6 +14,5 @@ mise.lock
 /target
 
 # Data a developer keeps beside the repository, such as the extracts
-# `extract:fetch` downloads and what `osm-patina build` writes from them. Both
-# are cut from the developer's own area, which nothing committed may reveal.
+# `extract:fetch` downloads.
 /data/
