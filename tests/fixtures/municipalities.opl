@@ -40,5 +40,6 @@ r5 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7
 # A boundary whose ways are all here but do not close a ring.
 r6 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Open%20%Town Mw3@outer
 
-# A boundary drawn with that closed way.
+# A boundary drawn with w5. The program reads only the ways boundaries are
+# drawn with, so without this one osmium would make no area of w5.
 r7 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=7,name=Example%20%Hamlet Mw5@outer
