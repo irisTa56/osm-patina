@@ -7,6 +7,7 @@ mod extract;
 mod feature;
 mod geoparquet;
 mod municipality_list;
+mod rules;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,6 +19,7 @@ use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Extract, ExtractError};
 use crate::geoparquet::{GeoParquetWriter, WriteError};
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
+use crate::rules::{Rules, RulesError};
 
 /// Shows where OpenStreetMap features have gone longest without an edit.
 #[derive(Debug, Parser)]
@@ -45,6 +47,9 @@ struct Build {
     /// lines and lines that start with `#` are skipped.
     #[arg(long, value_name = "FILE")]
     municipalities: PathBuf,
+    /// The file of the rules that say which features the map holds, as TOML
+    #[arg(long, value_name = "FILE", default_value = "osm-feature-rules.toml")]
+    rules: PathBuf,
     /// The file to write the map's features to, as `GeoParquet`
     #[arg(long, value_name = "FILE")]
     output: PathBuf,
@@ -55,6 +60,8 @@ struct Build {
 enum BuildError {
     #[error(transparent)]
     List(#[from] ListError),
+    #[error(transparent)]
+    Rules(#[from] RulesError),
     #[error(transparent)]
     Extract(#[from] ExtractError),
     #[error("{}", unmatched(extract, lacking, shared_names))]
@@ -95,6 +102,7 @@ fn joined(municipalities: &[Municipality]) -> String {
 impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
+        let rules = Rules::read(&self.rules)?;
         let extract = Extract::new(self.extract.clone());
         let held = extract.boundaries()?;
         let boundaries = held.check(&list).map_err(|refusal| match refusal {
@@ -113,17 +121,21 @@ impl Build {
         let area = Area::merge(&boundaries)?;
         let cut = extract.cut(&area)?;
         let mut writer = GeoParquetWriter::create(&self.output)?;
-        let mut left_out: u64 = 0;
+        let mut outside: u64 = 0;
+        let mut not_included: u64 = 0;
         for feature in cut.features()? {
             let feature = feature?;
-            if area.reaches(&feature) {
-                writer.write(&feature)?;
+            if !area.reaches(&feature) {
+                outside += 1;
+            } else if !rules.include(&feature) {
+                not_included += 1;
             } else {
-                left_out += 1;
+                writer.write(&feature)?;
             }
         }
         let written = writer.finish()?;
-        eprintln!("left out {left_out} features with no node in the area");
+        eprintln!("left out {outside} features with no node in the area");
+        eprintln!("left out {not_included} features the rules do not include");
         eprintln!("wrote {written} features to {}", self.output.display());
         Ok(())
     }

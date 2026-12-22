@@ -1,6 +1,6 @@
 //! A feature osmium builds from one OSM object of an extract.
 
-use geojson::JsonValue;
+use geojson::{JsonObject, JsonValue};
 
 /// A feature, with the type, id, version, and timestamp of the object it was
 /// built from.
@@ -14,6 +14,9 @@ pub(crate) struct Feature {
     /// timestamps fall after 2004.
     timestamp: i64,
     geometry: geo_types::Geometry,
+    /// The object's tags, among the attributes osmium writes with them, whose
+    /// names start with `@`.
+    properties: JsonObject,
 }
 
 /// Why a line osmium wrote is not a feature.
@@ -66,6 +69,7 @@ impl Feature {
             version,
             timestamp,
             geometry,
+            properties: feature.properties.unwrap_or_default(),
         })
     }
 
@@ -83,6 +87,11 @@ impl Feature {
 
     pub(crate) fn timestamp(&self) -> i64 {
         self.timestamp
+    }
+
+    /// The value of the object's tag with this key.
+    pub(crate) fn tag(&self, key: &str) -> Option<&str> {
+        self.properties.get(key)?.as_str()
     }
 
     pub(crate) fn geometry(&self) -> &geo_types::Geometry {
