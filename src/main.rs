@@ -110,12 +110,20 @@ impl Build {
                 BuildError::Incomplete(incomplete.into_iter().cloned().collect())
             }
         })?;
-        let cut = extract.cut(&Area::merge(&boundaries)?)?;
+        let area = Area::merge(&boundaries)?;
+        let cut = extract.cut(&area)?;
         let mut writer = GeoParquetWriter::create(&self.output)?;
+        let mut left_out: u64 = 0;
         for feature in cut.features()? {
-            writer.write(&feature?)?;
+            let feature = feature?;
+            if area.reaches(&feature) {
+                writer.write(&feature)?;
+            } else {
+                left_out += 1;
+            }
         }
         let written = writer.finish()?;
+        eprintln!("left out {left_out} features with no node in the area");
         eprintln!("wrote {written} features to {}", self.output.display());
         Ok(())
     }

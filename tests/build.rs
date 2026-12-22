@@ -341,6 +341,67 @@ fn the_objects_inside_the_boundaries_within_a_municipality_are_written() {
     }
 }
 
+/// Merging these boundaries moves the corner by less than the precision of
+/// OSM's coordinates, which must not put the node on it outside.
+#[test]
+fn a_tagged_node_on_a_corner_of_the_area_is_written() {
+    let written = built(
+        "corner.txt",
+        "Example City\nExample North\nExample West\nExample East\n",
+    );
+    assert_eq!(times(&written, "node", 4), 1, "node 4 is a corner");
+}
+
+/// osmium keeps every node of a way that has one inside the area.
+#[test]
+fn a_tagged_node_outside_the_area_is_not_written_for_the_way_it_is_on() {
+    let written = built("node-outside.txt", "Example City\n");
+    assert_eq!(times(&written, "way", 105), 1, "way 105 crosses the edge");
+    assert_eq!(times(&written, "node", 118), 0, "node 118 lies outside");
+}
+
+/// osmium keeps every ring of a multipolygon that has one inside the area.
+#[test]
+fn a_tagged_ring_outside_the_area_is_not_written_for_the_multipolygon_it_is_of() {
+    let written = built("ring-outside.txt", "Example City\n");
+    assert_eq!(times(&written, "way", 107), 0, "way 107 lies outside");
+}
+
+/// The geometry, as WKB, of the one feature built from the object of this type
+/// and id.
+fn geometry<'written>(written: &'written [Written], osm_type: &str, osm_id: i64) -> &'written [u8] {
+    assert_eq!(times(written, osm_type, osm_id), 1, "{osm_type} {osm_id}");
+    written
+        .iter()
+        .find(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
+        .map(|feature| feature.geometry.as_slice())
+        .expect("it was just counted")
+}
+
+#[test]
+fn a_way_with_one_node_inside_the_area_is_written_whole() {
+    let written = built("way-across.txt", "Example City\n");
+    // Little-endian, type 2 (LineString), two points, then x and y of each.
+    let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
+    for coordinate in [0.01_f64, 0.03, -0.01, 0.03] {
+        wkb.extend(coordinate.to_le_bytes());
+    }
+    assert_eq!(geometry(&written, "way", 105), wkb, "way 105");
+}
+
+/// By osmium's default strategy, the ring outside would be missing from the
+/// cut, and the multipolygon from the map.
+#[test]
+fn a_multipolygon_with_one_ring_inside_the_area_is_written_whole() {
+    let written = built("multipolygon-across.txt", "Example City\n");
+    // Little-endian, type 6 (MultiPolygon), two polygons.
+    let two_polygons = [1, 6, 0, 0, 0, 2, 0, 0, 0];
+    assert!(
+        geometry(&written, "relation", 102).starts_with(&two_polygons),
+        "relation 102 has a ring on each side of the edge"
+    );
+}
+
 #[test]
 fn the_tagged_objects_inside_one_municipality_are_written_with_their_metadata() {
     let path = list("one.txt", "Example City\n");
@@ -447,6 +508,19 @@ fn the_command_reports_how_many_features_it_wrote_and_where() {
         output(&path).display()
     );
     assert!(said.contains(&expected), "{said}");
+}
+
+/// Outside Example City, osmium keeps node 118 and way 107, a closed way, which
+/// it exports both as a line and as an area.
+#[test]
+fn the_command_reports_how_many_features_outside_the_area_it_left_out() {
+    let output = build(&list("left-out.txt", "Example City\n"));
+    assert!(output.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("left out 3 features with no node in the area\n"),
+        "{said}"
+    );
 }
 
 #[test]

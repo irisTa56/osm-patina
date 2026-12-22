@@ -95,7 +95,8 @@ impl Extract {
 
     /// Cuts the extract to `area`, keeping each node inside it, and whole
     /// each way with a node inside it and each multipolygon with a member
-    /// inside it.
+    /// inside it. The cut then also holds tagged nodes and ways that lie
+    /// outside `area`, which [`Area::reaches`] tells from the rest.
     ///
     /// # Errors
     ///

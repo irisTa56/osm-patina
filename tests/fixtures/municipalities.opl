@@ -4,11 +4,11 @@
 # osmium reads an extract as nodes, then ways, then relations, each in order
 # of id, so the objects below are in that order.
 
-# The corners of Example City.
+# The corners of Example City, one of them tagged.
 n1 v1 t2020-01-01T00:00:00Z x0 y0
 n2 v1 t2020-01-01T00:00:00Z x0.1 y0
 n3 v1 t2020-01-01T00:00:00Z x0.1 y0.1
-n4 v1 t2020-01-01T00:00:00Z x0 y0.1
+n4 v1 t2020-01-01T00:00:00Z Tbarrier=bollard x0 y0.1
 # Two more points east of it, for a boundary that does not close.
 n5 v1 t2020-01-01T00:00:00Z x0.2 y0
 n6 v1 t2020-01-01T00:00:00Z x0.2 y0.1
@@ -63,6 +63,18 @@ n113 v1 t2020-01-01T00:00:00Z x0.06 y0.09
 n114 v1 t2020-01-01T00:00:00Z x0.07 y0.09
 n115 v1 t2020-01-01T00:00:00Z x0.07 y0.11
 n116 v1 t2020-01-01T00:00:00Z x0.06 y0.11
+# The nodes of a way that crosses Example City's western edge, the one outside
+# tagged.
+n117 v1 t2020-01-01T00:00:00Z x0.01 y0.03
+n118 v1 t2020-01-01T00:00:00Z Thighway=crossing x-0.01 y0.03
+# The nodes of two rings of one multipolygon, the first inside Example City and
+# the second in the gap west of it.
+n119 v1 t2020-01-01T00:00:00Z x0.01 y0.06
+n120 v1 t2020-01-01T00:00:00Z x0.02 y0.06
+n121 v1 t2020-01-01T00:00:00Z x0.02 y0.07
+n122 v1 t2020-01-01T00:00:00Z x-0.06 y0.06
+n123 v1 t2020-01-01T00:00:00Z x-0.04 y0.06
+n124 v1 t2020-01-01T00:00:00Z x-0.04 y0.07
 
 # Example City's boundary, in two halves.
 w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
@@ -89,6 +101,11 @@ w102 Nn102,n103,n104,n102
 # North share.
 w103 v1 t2020-01-01T00:00:00Z Thighway=footway Nn111,n112
 w104 v1 t2020-01-01T00:00:00Z Nn113,n114,n115,n116,n113
+# A way that crosses Example City's western edge.
+w105 v1 t2020-01-01T00:00:00Z Thighway=footway Nn117,n118
+# The two rings, the one outside Example City with a tag of its own.
+w106 v1 t2020-01-01T00:00:00Z Nn119,n120,n121,n119
+w107 v1 t2020-01-01T00:00:00Z Tbarrier=hedge Nn122,n123,n124,n122
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.
@@ -130,3 +147,6 @@ r100 Ttype=multipolygon,landuse=grass Mw102@outer
 
 # A multipolygon across the edge Example City and Example North share.
 r101 v1 t2020-01-01T00:00:00Z Ttype=multipolygon,landuse=grass Mw104@outer
+
+# A multipolygon with one ring inside Example City and one outside it.
+r102 v1 t2020-01-01T00:00:00Z Ttype=multipolygon,natural=wood Mw106@outer,w107@outer
