@@ -490,20 +490,20 @@ fn a_closed_way_that_says_whether_it_is_an_area_is_written_as_it_says() {
     assert_eq!(kind(track), "line", "way 113 has area=no");
 }
 
-/// Way 114 is a coastline, whose key is an area in these rules, and way 109 a
-/// building.
+/// Way 114 is a coastline and way 110 a meadow, whose keys are areas in these
+/// rules but for some of their values.
 #[test]
 fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
     let written = built_by(
         "tag-before-key",
         "[include]\n\
-         area_by_default = [\"natural\", \"building\"]\n\
-         line_by_default = [\"natural=cliff\", \"natural=coastline\"]\n",
+         area_by_default = [\"natural\", \"landuse\"]\n\
+         line_by_default = [\"natural=cliff\", \"natural=coastline\", \"landuse=forest\"]\n",
     );
     let coastline = geometry(&written, "way", 114);
     assert_eq!(kind(coastline), "line", "way 114 is a coastline");
-    let building = geometry(&written, "way", 109);
-    assert_eq!(kind(building), "area", "way 109 is a building");
+    let meadow = geometry(&written, "way", 110);
+    assert_eq!(kind(meadow), "area", "way 110 is a meadow");
 }
 
 /// Way 108 is a footway, and way 110 a fence around a meadow, which these rules
