@@ -28,9 +28,16 @@ fn scratch(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(name)
 }
 
-/// `osm-patina build` on the extract at `extract` and the list at `list`,
-/// writing beside the list.
+/// `osm-patina build` on the extract at `extract` and the list at `list`, with
+/// the tests' own rules, writing beside the list.
 fn command(extract: &Path, list: &Path) -> Command {
+    let mut command = command_without_rules(extract, list);
+    command.arg("--rules").arg("tests/fixtures/rules.toml");
+    command
+}
+
+/// The same command, left to find its rules where it does by default.
+fn command_without_rules(extract: &Path, list: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_osm-patina"));
     command
         .arg("build")
@@ -115,6 +122,31 @@ fn build(list: &Path) -> Output {
 fn built(name: &str, contents: &str) -> Vec<Written> {
     let path = list(name, contents);
     let output = build(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    written(&path)
+}
+
+/// The command run on the list `contents` with these rules, and the path of the
+/// list. `name` names the files of both.
+fn build_by(name: &str, rules: &str, contents: &str) -> (Output, PathBuf) {
+    let path = list(&format!("{name}.txt"), contents);
+    let rules_path = scratch(&format!("{name}.toml"));
+    fs::write(&rules_path, rules).expect("the rules are written");
+    let output = command_without_rules(&EXTRACT, &path)
+        .arg("--rules")
+        .arg(rules_path)
+        .output()
+        .expect("the command starts");
+    (output, path)
+}
+
+/// The features the command writes for Example City with these rules.
+fn built_by(name: &str, rules: &str) -> Vec<Written> {
+    let (output, path) = build_by(name, rules, "Example City\n");
     assert!(
         output.status.success(),
         "{}",
@@ -379,6 +411,156 @@ fn geometry<'written>(written: &'written [Written], osm_type: &str, osm_id: i64)
 }
 
 #[test]
+fn an_object_the_rules_do_not_include_is_not_written() {
+    let written = built("not-included.txt", "Example City\n");
+    assert_eq!(times(&written, "node", 125), 0, "node 125");
+    assert_eq!(times(&written, "way", 115), 0, "way 115");
+}
+
+#[test]
+fn a_relation_that_is_no_multipolygon_or_boundary_is_not_written() {
+    let written = built("site.txt", "Example City\n");
+    assert_eq!(
+        times(&written, "relation", 103),
+        0,
+        "relation 103 is a site"
+    );
+}
+
+/// The boundaries of Example City, of the two wards drawn with its ways, of the
+/// ward inside it, and of the quarter inside that.
+#[test]
+fn an_administrative_boundary_is_not_written() {
+    let written = built("no-boundary.txt", "Example City\n");
+    for id in [1, 3, 4, 13, 14] {
+        assert_eq!(times(&written, "relation", id), 0, "relation {id}");
+    }
+}
+
+/// Relation 15 is a boundary and a park, as the boundary of a garden may be.
+#[test]
+fn an_administrative_boundary_with_a_tag_the_rules_include_is_written() {
+    let written = built("boundary-and-park.txt", "Example City\n");
+    assert_eq!(times(&written, "relation", 15), 1);
+}
+
+/// A rule may name a tag, which brings in that value of its key alone.
+#[test]
+fn a_rule_of_a_tag_includes_no_other_value_of_its_key() {
+    let written = built_by(
+        "tag-rule",
+        "[include]\n\
+         area_by_default = [\"amenity=bench\", \"shop=florist\"]\n\
+         line_by_default = []\n",
+    );
+    assert_eq!(times(&written, "node", 100), 1, "node 100 is a bench");
+    assert_eq!(times(&written, "node", 101), 0, "node 101 is a bakery");
+}
+
+/// The kind of geometry that WKB in little-endian order holds.
+fn kind(wkb: &[u8]) -> &'static str {
+    match wkb.get(..5) {
+        Some([1, 2, 0, 0, 0]) => "line",
+        Some([1, 6, 0, 0, 0]) => "area",
+        _ => panic!("neither a line nor a multipolygon: {wkb:?}"),
+    }
+}
+
+/// Asserts that `written` has each closed way inside Example City once, as what
+/// its tags stand for.
+fn assert_closed_ways_by_their_tags(written: &[Written]) {
+    for (id, tagged, expected) in [
+        (108, "a footway", "line"),
+        (109, "a building", "area"),
+        (110, "a fence around a meadow", "area"),
+        (111, "a part of a building", "area"),
+    ] {
+        assert_eq!(
+            kind(geometry(written, "way", id)),
+            expected,
+            "way {id} is {tagged}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_way_is_written_once_as_a_line_or_an_area_by_its_tags() {
+    assert_closed_ways_by_their_tags(&built("closed-ways.txt", "Example City\n"));
+}
+
+#[test]
+fn a_closed_way_that_says_whether_it_is_an_area_is_written_as_it_says() {
+    let written = built("area-tag.txt", "Example City\n");
+    let square = geometry(&written, "way", 112);
+    assert_eq!(kind(square), "area", "way 112 has area=yes");
+    let track = geometry(&written, "way", 113);
+    assert_eq!(kind(track), "line", "way 113 has area=no");
+}
+
+/// Way 114 is a coastline and way 110 a meadow, whose keys are areas in these
+/// rules but for some of their values.
+#[test]
+fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
+    let written = built_by(
+        "tag-before-key",
+        "[include]\n\
+         area_by_default = [\"natural\", \"landuse\"]\n\
+         line_by_default = [\"natural=cliff\", \"natural=coastline\", \"landuse=forest\"]\n",
+    );
+    let coastline = geometry(&written, "way", 114);
+    assert_eq!(kind(coastline), "line", "way 114 is a coastline");
+    let meadow = geometry(&written, "way", 110);
+    assert_eq!(kind(meadow), "area", "way 110 is a meadow");
+}
+
+/// Way 108 is a footway, and way 110 a fence around a meadow, which these rules
+/// do not name.
+#[test]
+fn a_rule_of_a_tag_makes_an_area_of_no_other_value_of_its_key() {
+    let written = built_by(
+        "area-tag-before-line-key",
+        "[include]\n\
+         area_by_default = [\"highway=footway\", \"barrier=hedge\"]\n\
+         line_by_default = [\"highway\", \"barrier\", \"barrier=wall\"]\n",
+    );
+    let footway = geometry(&written, "way", 108);
+    assert_eq!(kind(footway), "area", "way 108 is a footway");
+    let fence = geometry(&written, "way", 110);
+    assert_eq!(kind(fence), "line", "way 110 is a fence");
+}
+
+/// osmium takes an empty list of areas for one that every tag is in.
+#[test]
+fn rules_with_no_area_write_a_closed_way_as_a_line() {
+    let written = built_by(
+        "no-area",
+        "[include]\narea_by_default = []\nline_by_default = [\"highway\"]\n",
+    );
+    assert_eq!(kind(geometry(&written, "way", 108)), "line", "way 108");
+}
+
+/// Run from the repository's root, the command finds the rules kept there.
+#[test]
+fn without_rules_given_the_command_builds_by_the_repository_s_own() {
+    let path = list("own-rules.txt", "Example City\n");
+    let output = command_without_rules(&EXTRACT, &path)
+        .output()
+        .expect("the command starts");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let written = written(&path);
+    assert_eq!(times(&written, "way", 100), 1, "way 100 is a footway");
+    assert_eq!(
+        times(&written, "node", 125),
+        0,
+        "no rule names node 125's tag"
+    );
+}
+
+#[test]
 fn a_way_with_one_node_inside_the_area_is_written_whole() {
     let written = built("way-across.txt", "Example City\n");
     // Little-endian, type 2 (LineString), two points, then x and y of each.
@@ -510,15 +692,155 @@ fn the_command_reports_how_many_features_it_wrote_and_where() {
     assert!(said.contains(&expected), "{said}");
 }
 
-/// Outside Example City, osmium keeps node 118 and way 107, a closed way, which
-/// it exports both as a line and as an area.
+/// Outside Example City, osmium keeps node 118 and way 107.
 #[test]
 fn the_command_reports_how_many_features_outside_the_area_it_left_out() {
     let output = build(&list("left-out.txt", "Example City\n"));
     assert!(output.status.success(), "the build failed");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(
-        said.contains("left out 3 features with no node in the area\n"),
+        said.contains("left out 2 features with no node in the area\n"),
+        "{said}"
+    );
+}
+
+/// Example West holds a bench, which the rules include, and its own boundary,
+/// which they do not.
+#[test]
+fn the_command_reports_how_many_features_the_rules_left_out() {
+    let output = build(&list("rules-left-out.txt", "Example West\n"));
+    assert!(output.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("left out 1 features the rules do not include\n"),
+        "{said}"
+    );
+}
+
+/// What the command says of rules it refuses.
+fn refusal_of_rules(name: &str, rules: &str) -> String {
+    let (output, _) = build_by(name, rules, "Example City\n");
+    assert_refused(&output)
+}
+
+#[test]
+fn rules_that_cannot_be_read_are_refused_by_their_path() {
+    let path = list("no-rules.txt", "Example City\n");
+    let output = command_without_rules(&EXTRACT, &path)
+        .args(["--rules", "no-such-rules.toml"])
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(said.contains("no-such-rules.toml cannot be read"), "{said}");
+}
+
+/// A list whose name is misspelt would otherwise go unread.
+#[test]
+fn rules_with_an_item_the_program_does_not_know_are_refused_by_its_name() {
+    let said = refusal_of_rules(
+        "unknown-item",
+        "[include]\n\
+         area_by_default = [\"building\"]\n\
+         line_by_default = []\n\
+         lines_by_default = [\"highway\"]\n",
+    );
+    assert!(said.contains("unknown-item.toml"), "{said}");
+    assert!(said.contains("unknown field `lines_by_default`"), "{said}");
+}
+
+#[test]
+fn rules_that_include_nothing_are_refused() {
+    let said = refusal_of_rules(
+        "nothing-included",
+        "[include]\narea_by_default = []\nline_by_default = []\n",
+    );
+    assert!(
+        said.contains("nothing-included.toml includes no key or tag"),
+        "{said}"
+    );
+}
+
+#[test]
+fn rules_with_one_key_or_tag_in_both_lists_are_refused_by_it() {
+    let said = refusal_of_rules(
+        "both-lists",
+        "[include]\n\
+         area_by_default = [\"building\", \"natural\", \"natural=cliff\"]\n\
+         line_by_default = [\"highway\", \"natural=cliff\", \"building\"]\n",
+    );
+    assert!(
+        said.contains("both-lists.toml has in both lists: building, natural=cliff\n"),
+        "{said}"
+    );
+}
+
+/// osmium reads these as more than a key and a value: `building,shop` as either
+/// key, `building*` as every key that starts so.
+#[test]
+fn a_rule_that_is_not_one_key_or_one_tag_is_refused_by_it() {
+    for (name, rule) in [
+        ("comma", "building,shop"),
+        ("asterisk", "building*"),
+        ("exclamation-mark", "building!=yes"),
+        ("no-key", "=yes"),
+        ("no-value", "building="),
+        ("empty", ""),
+        ("comma-in-value", "natural=cliff,coastline"),
+        ("asterisk-in-value", "natural=*"),
+        ("two-equals", "natural=cliff=coastline"),
+    ] {
+        let said = refusal_of_rules(
+            &format!("rule-{name}"),
+            &format!("[include]\narea_by_default = [\"{rule}\"]\nline_by_default = []\n"),
+        );
+        assert!(
+            said.contains(&format!("`{rule}` is not one key or one tag")),
+            "{said}"
+        );
+    }
+}
+
+/// The rules may be refused or read without the space: either way, no build
+/// succeeds without what the entry names.
+#[test]
+fn a_rule_with_a_space_around_its_key_or_value_is_not_silently_ignored() {
+    for (name, entry, way) in [
+        ("after-key", "building ", 109),
+        ("before-key", " building", 109),
+        ("before-equals", "natural =coastline", 114),
+        ("after-equals", "natural= coastline", 114),
+    ] {
+        let (output, path) = build_by(
+            &format!("space-{name}"),
+            &format!("[include]\narea_by_default = [\"{entry}\"]\nline_by_default = []\n"),
+            "Example City\n",
+        );
+        let said = String::from_utf8_lossy(&output.stderr);
+        if output.status.success() {
+            assert_eq!(
+                times(&written(&path), "way", way),
+                1,
+                "the build succeeded without way {way}, which `{entry}` names: {said}"
+            );
+        } else {
+            assert!(
+                said.contains(entry),
+                "the refusal does not name `{entry}`: {said}"
+            );
+        }
+    }
+}
+
+/// Way 116, a building inside Example West, crosses itself.
+#[test]
+fn the_command_reports_how_many_objects_osmium_left_out_with_geometry_errors() {
+    let path = list("geometry-errors.txt", "Example West\n");
+    let output = build(&path);
+    assert!(output.status.success(), "the build failed");
+    assert_eq!(times(&written(&path), "way", 116), 0, "way 116");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("osmium left out 1 objects with geometry errors\n"),
         "{said}"
     );
 }

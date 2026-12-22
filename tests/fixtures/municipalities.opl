@@ -75,6 +75,18 @@ n121 v1 t2020-01-01T00:00:00Z x0.02 y0.07
 n122 v1 t2020-01-01T00:00:00Z x-0.06 y0.06
 n123 v1 t2020-01-01T00:00:00Z x-0.04 y0.06
 n124 v1 t2020-01-01T00:00:00Z x-0.04 y0.07
+# A node inside Example City with a tag that no rule names.
+n125 v1 t2020-01-01T00:00:00Z Tnoexit=yes x0.08 y0.03
+# The corners the closed ways inside Example City share.
+n126 v1 t2020-01-01T00:00:00Z x0.08 y0.01
+n127 v1 t2020-01-01T00:00:00Z x0.09 y0.01
+n128 v1 t2020-01-01T00:00:00Z x0.09 y0.02
+n129 v1 t2020-01-01T00:00:00Z x0.08 y0.02
+# The corners of a closed way inside Example West.
+n130 v1 t2020-01-01T00:00:00Z x-0.16 y0.02
+n131 v1 t2020-01-01T00:00:00Z x-0.15 y0.02
+n132 v1 t2020-01-01T00:00:00Z x-0.15 y0.03
+n133 v1 t2020-01-01T00:00:00Z x-0.16 y0.03
 
 # Example City's boundary, in two halves.
 w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
@@ -106,6 +118,22 @@ w105 v1 t2020-01-01T00:00:00Z Thighway=footway Nn117,n118
 # The two rings, the one outside Example City with a tag of its own.
 w106 v1 t2020-01-01T00:00:00Z Nn119,n120,n121,n119
 w107 v1 t2020-01-01T00:00:00Z Tbarrier=hedge Nn122,n123,n124,n122
+# Closed ways inside Example City: tagged as a line, as an area, as both, and as
+# a part of a building.
+w108 v1 t2020-01-01T00:00:00Z Thighway=footway Nn126,n127,n128,n129,n126
+w109 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn126,n127,n128,n129,n126
+w110 v1 t2020-01-01T00:00:00Z Tbarrier=fence,landuse=meadow Nn126,n127,n128,n129,n126
+w111 v1 t2020-01-01T00:00:00Z Tbuilding:part=yes Nn126,n127,n128,n129,n126
+# Closed ways that say themselves whether they are areas, against their keys.
+w112 v1 t2020-01-01T00:00:00Z Thighway=pedestrian,area=yes Nn126,n127,n128,n129,n126
+w113 v1 t2020-01-01T00:00:00Z Tleisure=track,area=no Nn126,n127,n128,n129,n126
+# A closed way whose tag is a line though its key is an area.
+w114 v1 t2020-01-01T00:00:00Z Tnatural=coastline Nn126,n127,n128,n129,n126
+# A way with a tag that no rule names.
+w115 v1 t2020-01-01T00:00:00Z Tsurface=asphalt Nn126,n127
+# A building inside Example West whose outline crosses itself, which osmium
+# makes no area of.
+w116 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn130,n132,n131,n133,n130
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.
@@ -141,6 +169,9 @@ r12 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=
 r13 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=8,name=Inner%20%Ward Mw8@outer,r14@subarea
 r14 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,admin_level=9,name=Inner%20%Quarter Mw10@outer
 
+# A boundary inside Example City with a tag the rules include.
+r15 v1 t2020-01-01T00:00:00Z Ttype=boundary,boundary=administrative,name=Example%20%Garden,leisure=park Mw109@outer
+
 # A multipolygon inside Example City, written without a version and a
 # timestamp.
 r100 Ttype=multipolygon,landuse=grass Mw102@outer
@@ -150,3 +181,7 @@ r101 v1 t2020-01-01T00:00:00Z Ttype=multipolygon,landuse=grass Mw104@outer
 
 # A multipolygon with one ring inside Example City and one outside it.
 r102 v1 t2020-01-01T00:00:00Z Ttype=multipolygon,natural=wood Mw106@outer,w107@outer
+
+# A relation that is neither a multipolygon nor a boundary, with a tag the rules
+# include and a member inside Example City.
+r103 v1 t2020-01-01T00:00:00Z Ttype=site,amenity=school Mw109@

@@ -1,0 +1,5 @@
+# The rules the tests build with, so that adjusting the repository's own does not
+# change what the tests expect.
+[include]
+area_by_default = ["amenity", "building", "building:part", "landuse", "leisure", "natural", "shop"]
+line_by_default = ["barrier", "highway"]

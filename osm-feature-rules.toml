@@ -1,0 +1,47 @@
+# Which OpenStreetMap features `osm-patina build` puts on the map: those that
+# can be checked from outside, without asking anyone or going in.
+#
+# A feature with any of these keys or tags is on the map. The list a key or a
+# tag is in says what a closed way is taken for when it has no `area=yes` or
+# `area=no`; one that matches both lists is an area. A tag goes before its key:
+# `natural=coastline` is a line, though `natural` is an area.
+[include]
+area_by_default = [
+  "amenity",
+  "building",
+  "building:part",
+  "craft",
+  "emergency",
+  "historic",
+  "landuse",
+  "leisure",
+  "man_made",
+  "natural",
+  "office",
+  "shop",
+  "tourism",
+  "highway=elevator",
+  "highway=rest_area",
+  "power=generator",
+  "power=plant",
+  "power=substation",
+  "power=transformer",
+  "railway=platform",
+  "railway=station",
+  "railway=turntable",
+  "waterway=boatyard",
+  "waterway=dam",
+  "waterway=dock",
+]
+line_by_default = [
+  "barrier",
+  "highway",
+  "power",
+  "railway",
+  "waterway",
+  "leisure=track",
+  "man_made=embankment",
+  "natural=cliff",
+  "natural=coastline",
+  "natural=tree_row",
+]
