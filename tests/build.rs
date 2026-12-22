@@ -111,6 +111,26 @@ fn build(list: &Path) -> Output {
         .expect("the command starts")
 }
 
+/// The features the command writes for a list of these contents.
+fn built(name: &str, contents: &str) -> Vec<Written> {
+    let path = list(name, contents);
+    let output = build(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    written(&path)
+}
+
+/// How many of `written` were built from the object of this type and id.
+fn times(written: &[Written], osm_type: &str, osm_id: i64) -> usize {
+    written
+        .iter()
+        .filter(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
+        .count()
+}
+
 /// Writes a municipality list for the test that names it, and returns its path.
 fn list(name: &str, contents: &str) -> PathBuf {
     let path = scratch(name);
@@ -271,17 +291,54 @@ fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
     assert!(!said.contains("cannot assemble"), "{said}");
 }
 
-/// Until the command can cut to several municipalities, it says so rather
-/// than build the map of one of them.
+/// Example North shares an edge with Example City, and Example West lies apart
+/// from both.
 #[test]
-fn a_list_of_two_municipalities_is_not_built_yet() {
-    let path = list("two.txt", "Example City\nExample Hamlet\n");
-    let said = assert_refused(&build(&path));
-    assert!(
-        said.contains("cannot build the map of more than one municipality yet"),
-        "{said}"
+fn the_objects_of_every_municipality_listed_are_written() {
+    let written = built("three.txt", "Example City\nExample North\nExample West\n");
+    for id in [100, 106, 107] {
+        assert_eq!(times(&written, "node", id), 1, "node {id}");
+    }
+    assert_eq!(times(&written, "node", 108), 0, "node 108 lies in the gap");
+}
+
+/// Example East lies partly inside Example City, and Example City is listed
+/// twice. osmium loses objects where the polygons it is given overlap.
+#[test]
+fn where_municipalities_overlap_each_object_is_written_once() {
+    let written = built(
+        "overlapping.txt",
+        "Example City\nExample North\nExample West\nExample East\nrelation/1\n",
     );
-    assert!(!output(&path).exists(), "it wrote a map");
+    for id in [100, 106, 107, 109, 110] {
+        assert_eq!(times(&written, "node", id), 1, "node {id}");
+    }
+}
+
+/// A city may be listed with one of its own wards.
+#[test]
+fn a_municipality_listed_with_a_ward_inside_it_is_written_whole() {
+    let written = built("ward.txt", "Example City\nInner Ward\n");
+    for (osm_type, id) in [("node", 100), ("node", 101), ("way", 100)] {
+        assert_eq!(times(&written, osm_type, id), 1, "{osm_type} {id}");
+    }
+}
+
+#[test]
+fn an_object_across_the_edge_two_municipalities_share_is_written_once() {
+    let written = built("shared-edge.txt", "Example City\nExample North\n");
+    assert_eq!(times(&written, "way", 103), 1, "way 103");
+    assert_eq!(times(&written, "relation", 101), 1, "relation 101");
+}
+
+/// The relation of Example City has the ward's as a member, and the ward's the
+/// quarter's, whose boundaries are no holes in it.
+#[test]
+fn the_objects_inside_the_boundaries_within_a_municipality_are_written() {
+    let written = built("inner-boundaries.txt", "Example City\n");
+    for (osm_type, id) in [("node", 100), ("node", 101), ("way", 100)] {
+        assert_eq!(times(&written, osm_type, id), 1, "{osm_type} {id}");
+    }
 }
 
 #[test]

@@ -13,7 +13,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::area::Area;
+use crate::area::{Area, AreaError};
 use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Extract, ExtractError};
 use crate::geoparquet::{GeoParquetWriter, WriteError};
@@ -66,9 +66,9 @@ enum BuildError {
     #[error("osmium cannot assemble the boundary of: {}", joined(.0))]
     Incomplete(Vec<Municipality>),
     #[error(transparent)]
+    Area(#[from] AreaError),
+    #[error(transparent)]
     Write(#[from] WriteError),
-    #[error("osm-patina cannot build the map of more than one municipality yet")]
-    Several,
 }
 
 /// Says, for each municipality that does not match one boundary of the extract
@@ -96,8 +96,8 @@ impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
         let extract = Extract::new(self.extract.clone());
-        let boundaries = extract.boundaries()?;
-        let areas = boundaries.check(&list).map_err(|refusal| match refusal {
+        let held = extract.boundaries()?;
+        let boundaries = held.check(&list).map_err(|refusal| match refusal {
             Refusal::Unmatched {
                 lacking,
                 shared_names,
@@ -110,10 +110,7 @@ impl Build {
                 BuildError::Incomplete(incomplete.into_iter().cloned().collect())
             }
         })?;
-        let [boundary] = areas.as_slice() else {
-            return Err(BuildError::Several);
-        };
-        let cut = extract.cut(&Area::new((*boundary).clone()))?;
+        let cut = extract.cut(&Area::merge(&boundaries)?)?;
         let mut writer = GeoParquetWriter::create(&self.output)?;
         for feature in cut.features()? {
             writer.write(&feature?)?;
