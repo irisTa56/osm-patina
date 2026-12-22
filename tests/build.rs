@@ -111,6 +111,26 @@ fn build(list: &Path) -> Output {
         .expect("the command starts")
 }
 
+/// The features the command writes for a list of these contents.
+fn built(name: &str, contents: &str) -> Vec<Written> {
+    let path = list(name, contents);
+    let output = build(&path);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    written(&path)
+}
+
+/// How many of `written` were built from the object of this type and id.
+fn times(written: &[Written], osm_type: &str, osm_id: i64) -> usize {
+    written
+        .iter()
+        .filter(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
+        .count()
+}
+
 /// Writes a municipality list for the test that names it, and returns its path.
 fn list(name: &str, contents: &str) -> PathBuf {
     let path = scratch(name);
@@ -271,17 +291,115 @@ fn a_municipality_that_is_not_one_boundary_is_reported_before_one_not_whole() {
     assert!(!said.contains("cannot assemble"), "{said}");
 }
 
-/// Until the command can cut to several municipalities, it says so rather
-/// than build the map of one of them.
+/// Example North shares an edge with Example City, and Example West lies apart
+/// from both.
 #[test]
-fn a_list_of_two_municipalities_is_not_built_yet() {
-    let path = list("two.txt", "Example City\nExample Hamlet\n");
-    let said = assert_refused(&build(&path));
-    assert!(
-        said.contains("cannot build the map of more than one municipality yet"),
-        "{said}"
+fn the_objects_of_every_municipality_listed_are_written() {
+    let written = built("three.txt", "Example City\nExample North\nExample West\n");
+    for id in [100, 106, 107] {
+        assert_eq!(times(&written, "node", id), 1, "node {id}");
+    }
+    assert_eq!(times(&written, "node", 108), 0, "node 108 lies in the gap");
+}
+
+/// Example East lies partly inside Example City, and Example City is listed
+/// twice. osmium loses objects where the polygons it is given overlap.
+#[test]
+fn where_municipalities_overlap_each_object_is_written_once() {
+    let written = built(
+        "overlapping.txt",
+        "Example City\nExample North\nExample West\nExample East\nrelation/1\n",
     );
-    assert!(!output(&path).exists(), "it wrote a map");
+    for id in [100, 106, 107, 109, 110] {
+        assert_eq!(times(&written, "node", id), 1, "node {id}");
+    }
+}
+
+/// A city may be listed with one of its own wards.
+#[test]
+fn a_municipality_listed_with_a_ward_inside_it_is_written_whole() {
+    let written = built("ward.txt", "Example City\nInner Ward\n");
+    for (osm_type, id) in [("node", 100), ("node", 101), ("way", 100)] {
+        assert_eq!(times(&written, osm_type, id), 1, "{osm_type} {id}");
+    }
+}
+
+#[test]
+fn an_object_across_the_edge_two_municipalities_share_is_written_once() {
+    let written = built("shared-edge.txt", "Example City\nExample North\n");
+    assert_eq!(times(&written, "way", 103), 1, "way 103");
+    assert_eq!(times(&written, "relation", 101), 1, "relation 101");
+}
+
+/// The relation of Example City has the ward's as a member, and the ward's the
+/// quarter's, whose boundaries are no holes in it.
+#[test]
+fn the_objects_inside_the_boundaries_within_a_municipality_are_written() {
+    let written = built("inner-boundaries.txt", "Example City\n");
+    for (osm_type, id) in [("node", 100), ("node", 101), ("way", 100)] {
+        assert_eq!(times(&written, osm_type, id), 1, "{osm_type} {id}");
+    }
+}
+
+/// Merging these boundaries moves the corner by less than the precision of
+/// OSM's coordinates, which must not put the node on it outside.
+#[test]
+fn a_tagged_node_on_a_corner_of_the_area_is_written() {
+    let written = built(
+        "corner.txt",
+        "Example City\nExample North\nExample West\nExample East\n",
+    );
+    assert_eq!(times(&written, "node", 4), 1, "node 4 is a corner");
+}
+
+/// osmium keeps every node of a way that has one inside the area.
+#[test]
+fn a_tagged_node_outside_the_area_is_not_written_for_the_way_it_is_on() {
+    let written = built("node-outside.txt", "Example City\n");
+    assert_eq!(times(&written, "way", 105), 1, "way 105 crosses the edge");
+    assert_eq!(times(&written, "node", 118), 0, "node 118 lies outside");
+}
+
+/// osmium keeps every ring of a multipolygon that has one inside the area.
+#[test]
+fn a_tagged_ring_outside_the_area_is_not_written_for_the_multipolygon_it_is_of() {
+    let written = built("ring-outside.txt", "Example City\n");
+    assert_eq!(times(&written, "way", 107), 0, "way 107 lies outside");
+}
+
+/// The geometry, as WKB, of the one feature built from the object of this type
+/// and id.
+fn geometry<'written>(written: &'written [Written], osm_type: &str, osm_id: i64) -> &'written [u8] {
+    assert_eq!(times(written, osm_type, osm_id), 1, "{osm_type} {osm_id}");
+    written
+        .iter()
+        .find(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
+        .map(|feature| feature.geometry.as_slice())
+        .expect("it was just counted")
+}
+
+#[test]
+fn a_way_with_one_node_inside_the_area_is_written_whole() {
+    let written = built("way-across.txt", "Example City\n");
+    // Little-endian, type 2 (LineString), two points, then x and y of each.
+    let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
+    for coordinate in [0.01_f64, 0.03, -0.01, 0.03] {
+        wkb.extend(coordinate.to_le_bytes());
+    }
+    assert_eq!(geometry(&written, "way", 105), wkb, "way 105");
+}
+
+/// By osmium's default strategy, the ring outside would be missing from the
+/// cut, and the multipolygon from the map.
+#[test]
+fn a_multipolygon_with_one_ring_inside_the_area_is_written_whole() {
+    let written = built("multipolygon-across.txt", "Example City\n");
+    // Little-endian, type 6 (MultiPolygon), two polygons.
+    let two_polygons = [1, 6, 0, 0, 0, 2, 0, 0, 0];
+    assert!(
+        geometry(&written, "relation", 102).starts_with(&two_polygons),
+        "relation 102 has a ring on each side of the edge"
+    );
 }
 
 #[test]
@@ -392,6 +510,19 @@ fn the_command_reports_how_many_features_it_wrote_and_where() {
     assert!(said.contains(&expected), "{said}");
 }
 
+/// Outside Example City, osmium keeps node 118 and way 107, a closed way, which
+/// it exports both as a line and as an area.
+#[test]
+fn the_command_reports_how_many_features_outside_the_area_it_left_out() {
+    let output = build(&list("left-out.txt", "Example City\n"));
+    assert!(output.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("left out 3 features with no node in the area\n"),
+        "{said}"
+    );
+}
+
 #[test]
 fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     let list = list("unwritable-output.txt", "Example City\n");
@@ -414,9 +545,10 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
 }
 
 /// A directory holding an `osmium` that passes every call through to the real
-/// one, except the final export of the features, which it cuts short: it
-/// prints the first lines of what the real one prints, then fails.
-fn failing_export_path(name: &str) -> std::ffi::OsString {
+/// one, except the final export of the features, in whose place it runs the
+/// shell commands `export`, where `$real` is the real one. Returns a `PATH`
+/// that finds it first.
+fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
     let path_var = std::env::var_os("PATH").expect("the test has a PATH");
     let real = std::env::split_paths(&path_var)
         .map(|directory| directory.join("osmium"))
@@ -430,15 +562,15 @@ fn failing_export_path(name: &str) -> std::ffi::OsString {
         &stub,
         format!(
             "#!/bin/sh\n\
+             real='{real}'\n\
              for argument in \"$@\"; do\n\
              \tcase \"$argument\" in\n\
              \t--attributes=type,id,version,timestamp)\n\
-             \t\t'{real}' \"$@\" | head -n 3\n\
-             \t\techo 'stub osmium: the export broke off' >&2\n\
-             \t\texit 1;;\n\
+             \t\t{export}\n\
+             \t\texit;;\n\
              \tesac\n\
              done\n\
-             exec '{real}' \"$@\"\n"
+             exec \"$real\" \"$@\"\n"
         ),
     )
     .expect("the stub is written");
@@ -457,7 +589,14 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
     let before = written(&path);
     assert!(!before.is_empty(), "the first build wrote no feature");
     let failing = command(&EXTRACT, &path)
-        .env("PATH", failing_export_path("failing-export"))
+        .env(
+            "PATH",
+            stub_export_path(
+                "failing-export",
+                "\"$real\" \"$@\" | head -n 3; \
+                 echo 'stub osmium: the export broke off' >&2; exit 1",
+            ),
+        )
         .output()
         .expect("the command starts");
     let said = assert_refused(&failing);
@@ -467,6 +606,32 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
         before,
         "the failed build changed the earlier output"
     );
+}
+
+#[test]
+fn an_exported_line_that_is_no_feature_is_reported_as_one() {
+    let path = list("no-feature.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env("PATH", stub_export_path("no-feature", "echo '{}'"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("osmium exported a line that is not a feature: "),
+        "{said}"
+    );
+}
+
+/// The byte 255 is in no UTF-8 text.
+#[test]
+fn an_export_that_is_not_text_is_reported_as_unreadable() {
+    let path = list("no-text.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env("PATH", stub_export_path("no-text", "printf '\\377\\n'"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(said.contains("osmium's export cannot be read: "), "{said}");
 }
 
 /// A list that names a municipality twice, by name and by id, names one.

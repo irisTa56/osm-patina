@@ -31,9 +31,9 @@ pub(crate) enum ExtractError {
     OutputUnreadable(ReadError),
     #[error("the area to cut to cannot be written for osmium: {0}")]
     AreaUnwritable(std::io::Error),
-    #[error("what osmium exported cannot be read: {0}")]
+    #[error("osmium exported a line that is not a feature: {0}")]
     FeatureUnreadable(#[from] FeatureError),
-    #[error("what osmium exported cannot be read: {0}")]
+    #[error("osmium's export cannot be read: {0}")]
     ExportUnreadable(std::io::Error),
 }
 
@@ -95,7 +95,8 @@ impl Extract {
 
     /// Cuts the extract to `area`, keeping each node inside it, and whole
     /// each way with a node inside it and each multipolygon with a member
-    /// inside it.
+    /// inside it. The cut then also holds tagged nodes and ways that lie
+    /// outside `area`, which [`Area::reaches`] tells from the rest.
     ///
     /// # Errors
     ///
