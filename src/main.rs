@@ -123,7 +123,8 @@ impl Build {
         let mut writer = GeoParquetWriter::create(&self.output)?;
         let mut outside: u64 = 0;
         let mut not_included: u64 = 0;
-        for feature in cut.features(&rules)? {
+        let mut features = cut.features(&rules)?;
+        for feature in &mut features {
             let feature = feature?;
             if !area.reaches(&feature) {
                 outside += 1;
@@ -136,6 +137,10 @@ impl Build {
         let written = writer.finish()?;
         eprintln!("left out {outside} features with no node in the area");
         eprintln!("left out {not_included} features the rules do not include");
+        eprintln!(
+            "left out {} areas osmium could not assemble",
+            features.not_assembled()
+        );
         eprintln!("wrote {written} features to {}", self.output.display());
         Ok(())
     }

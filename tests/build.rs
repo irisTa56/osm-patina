@@ -774,6 +774,20 @@ fn a_rule_that_is_not_one_key_or_one_tag_is_refused_by_it() {
     }
 }
 
+/// Way 116, a building inside Example West, crosses itself.
+#[test]
+fn the_command_reports_how_many_areas_osmium_could_not_assemble() {
+    let path = list("not-assembled.txt", "Example West\n");
+    let output = build(&path);
+    assert!(output.status.success(), "the build failed");
+    assert_eq!(times(&written(&path), "way", 116), 0, "way 116");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("left out 1 areas osmium could not assemble\n"),
+        "{said}"
+    );
+}
+
 #[test]
 fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     let list = list("unwritable-output.txt", "Example City\n");

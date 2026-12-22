@@ -161,6 +161,7 @@ impl Cut {
             .args([
                 OsStr::new("export"),
                 OsStr::new("--no-progress"),
+                OsStr::new("--show-errors"),
                 OsStr::new("--config"),
                 config.as_os_str(),
                 OsStr::new("--attributes=type,id,version,timestamp"),
@@ -178,6 +179,7 @@ impl Cut {
             child,
             lines: Some(BufReader::new(stdout).lines()),
             stderr,
+            not_assembled: 0,
         })
     }
 }
@@ -189,7 +191,13 @@ pub(crate) struct Features {
     /// `None` once osmium's output has been read to its end.
     lines: Option<Lines<BufReader<ChildStdout>>>,
     stderr: PathBuf,
+    /// Counted once osmium's output has been read to its end.
+    not_assembled: usize,
 }
+
+/// How the line starts that osmium writes, with `--show-errors`, for each area
+/// it cannot assemble. The line does not say which object the area is of.
+const GEOMETRY_ERROR: &str = "Geometry error: ";
 
 impl Iterator for Features {
     type Item = Result<Feature, ExtractError>;
@@ -212,15 +220,28 @@ impl Iterator for Features {
 }
 
 impl Features {
-    /// Waits for osmium, and returns what it said where it failed.
+    /// How many closed ways and relations osmium left out because it could not
+    /// assemble them into an area, whether or not the rules include them. It is
+    /// 0 until the last feature has been read.
+    pub(crate) fn not_assembled(&self) -> usize {
+        self.not_assembled
+    }
+
+    /// Waits for osmium, counts the areas it could not assemble, and returns
+    /// what else it said where it failed.
     fn exit(&mut self) -> Result<(), ExtractError> {
         let status = self.child.wait().map_err(ExtractError::OsmiumNotRun)?;
+        let stderr = fs::read(&self.stderr).map_err(ExtractError::ExportUnreadable)?;
+        let stderr = String::from_utf8_lossy(&stderr);
+        let (geometry_errors, rest): (Vec<&str>, Vec<&str>) = stderr
+            .lines()
+            .partition(|line| line.starts_with(GEOMETRY_ERROR));
+        self.not_assembled = geometry_errors.len();
         if status.success() {
             return Ok(());
         }
-        let stderr = fs::read_to_string(&self.stderr).unwrap_or_default();
         Err(ExtractError::OsmiumFailed {
-            stderr: stderr.trim().to_owned(),
+            stderr: rest.join("\n").trim().to_owned(),
         })
     }
 }
