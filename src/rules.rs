@@ -94,18 +94,21 @@ impl TryFrom<String> for Match {
     ///
     /// # Errors
     ///
-    /// Returns [`MatchError`] where the key or the value is empty, or holds a
-    /// character by which osmium would read more than one key or tag there:
+    /// Returns [`MatchError`] where the key or the value is empty, has a space
+    /// around it, or holds a character by which osmium would read more than one
+    /// key or tag there:
     /// <https://docs.osmcode.org/osmium/latest/osmium-export.html#filter-expressions>
     fn try_from(text: String) -> Result<Self, Self::Error> {
         let (key, value) = match text.split_once('=') {
             Some((key, value)) => (key, Some(value)),
             None => (text.as_str(), None),
         };
-        let key_is_one = !key.is_empty() && !key.contains([',', '*', '!']);
-        let value_is_one =
-            value.is_none_or(|value| !value.is_empty() && !value.contains([',', '*', '=']));
-        if !(key_is_one && value_is_one) {
+        let is_one = |part: &str, operators: [char; 3]| {
+            !part.is_empty() && part.trim() == part && !part.contains(operators)
+        };
+        if !is_one(key, [',', '*', '!'])
+            || !value.is_none_or(|value| is_one(value, [',', '*', '=']))
+        {
             return Err(MatchError(text));
         }
         Ok(Self {

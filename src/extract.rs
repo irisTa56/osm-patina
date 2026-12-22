@@ -179,7 +179,7 @@ impl Cut {
             child,
             lines: Some(BufReader::new(stdout).lines()),
             stderr,
-            not_assembled: 0,
+            geometry_errors: 0,
         })
     }
 }
@@ -192,11 +192,12 @@ pub(crate) struct Features {
     lines: Option<Lines<BufReader<ChildStdout>>>,
     stderr: PathBuf,
     /// Counted once osmium's output has been read to its end.
-    not_assembled: usize,
+    geometry_errors: usize,
 }
 
-/// How the line starts that osmium writes, with `--show-errors`, for each area
-/// it cannot assemble. The line does not say which object the area is of.
+/// How the line starts that osmium writes, with `--show-errors`, for an object
+/// it leaves out because its geometry is not valid. The line does not say which
+/// object that is.
 const GEOMETRY_ERROR: &str = "Geometry error: ";
 
 impl Iterator for Features {
@@ -220,23 +221,26 @@ impl Iterator for Features {
 }
 
 impl Features {
-    /// How many closed ways and relations osmium left out because it could not
-    /// assemble them into an area, whether or not the rules include them. It is
-    /// 0 until the last feature has been read.
-    pub(crate) fn not_assembled(&self) -> usize {
-        self.not_assembled
+    /// How many objects osmium reported leaving out because their geometry is
+    /// not valid, such as a building whose outline crosses itself, whether or
+    /// not the rules include them. It is 0 until the last feature has been read.
+    ///
+    /// osmium leaves out others without reporting them, such as a multipolygon
+    /// with no way among its members.
+    pub(crate) fn geometry_errors(&self) -> usize {
+        self.geometry_errors
     }
 
-    /// Waits for osmium, counts the areas it could not assemble, and returns
+    /// Waits for osmium, counts the geometry errors it reported, and returns
     /// what else it said where it failed.
     fn exit(&mut self) -> Result<(), ExtractError> {
         let status = self.child.wait().map_err(ExtractError::OsmiumNotRun)?;
         let stderr = fs::read(&self.stderr).map_err(ExtractError::ExportUnreadable)?;
         let stderr = String::from_utf8_lossy(&stderr);
-        let (geometry_errors, rest): (Vec<&str>, Vec<&str>) = stderr
+        let (errors, rest): (Vec<&str>, Vec<&str>) = stderr
             .lines()
             .partition(|line| line.starts_with(GEOMETRY_ERROR));
-        self.not_assembled = geometry_errors.len();
+        self.geometry_errors = errors.len();
         if status.success() {
             return Ok(());
         }

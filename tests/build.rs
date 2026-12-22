@@ -506,6 +506,22 @@ fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
     assert_eq!(kind(building), "area", "way 109 is a building");
 }
 
+/// Way 108 is a footway, and way 110 a fence around a meadow, which these rules
+/// do not name.
+#[test]
+fn a_rule_of_a_tag_makes_an_area_of_no_other_value_of_its_key() {
+    let written = built_by(
+        "area-tag-before-line-key",
+        "[include]\n\
+         area_by_default = [\"highway=footway\", \"barrier=hedge\"]\n\
+         line_by_default = [\"highway\", \"barrier\", \"barrier=wall\"]\n",
+    );
+    let footway = geometry(&written, "way", 108);
+    assert_eq!(kind(footway), "area", "way 108 is a footway");
+    let fence = geometry(&written, "way", 110);
+    assert_eq!(kind(fence), "line", "way 110 is a fence");
+}
+
 /// osmium takes an empty list of areas for one that every tag is in.
 #[test]
 fn rules_with_no_area_write_a_closed_way_as_a_line() {
@@ -762,6 +778,9 @@ fn a_rule_that_is_not_one_key_or_one_tag_is_refused_by_it() {
         ("no-key", "=yes"),
         ("no-value", "building="),
         ("empty", ""),
+        ("comma-in-value", "natural=cliff,coastline"),
+        ("asterisk-in-value", "natural=*"),
+        ("two-equals", "natural=cliff=coastline"),
     ] {
         let said = refusal_of_rules(
             &format!("rule-{name}"),
@@ -774,16 +793,47 @@ fn a_rule_that_is_not_one_key_or_one_tag_is_refused_by_it() {
     }
 }
 
+/// The rules may be refused or read without the space: either way, no build
+/// succeeds without what the entry names.
+#[test]
+fn a_rule_with_a_space_around_its_key_or_value_is_not_silently_ignored() {
+    for (name, entry, way) in [
+        ("after-key", "building ", 109),
+        ("before-key", " building", 109),
+        ("before-equals", "natural =coastline", 114),
+        ("after-equals", "natural= coastline", 114),
+    ] {
+        let (output, path) = build_by(
+            &format!("space-{name}"),
+            &format!("[include]\narea_by_default = [\"{entry}\"]\nline_by_default = []\n"),
+            "Example City\n",
+        );
+        let said = String::from_utf8_lossy(&output.stderr);
+        if output.status.success() {
+            assert_eq!(
+                times(&written(&path), "way", way),
+                1,
+                "the build succeeded without way {way}, which `{entry}` names: {said}"
+            );
+        } else {
+            assert!(
+                said.contains(entry),
+                "the refusal does not name `{entry}`: {said}"
+            );
+        }
+    }
+}
+
 /// Way 116, a building inside Example West, crosses itself.
 #[test]
-fn the_command_reports_how_many_areas_osmium_could_not_assemble() {
-    let path = list("not-assembled.txt", "Example West\n");
+fn the_command_reports_how_many_objects_osmium_left_out_with_geometry_errors() {
+    let path = list("geometry-errors.txt", "Example West\n");
     let output = build(&path);
     assert!(output.status.success(), "the build failed");
     assert_eq!(times(&written(&path), "way", 116), 0, "way 116");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(
-        said.contains("left out 1 areas osmium could not assemble\n"),
+        said.contains("osmium left out 1 objects with geometry errors\n"),
         "{said}"
     );
 }

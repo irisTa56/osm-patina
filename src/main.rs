@@ -138,8 +138,8 @@ impl Build {
         eprintln!("left out {outside} features with no node in the area");
         eprintln!("left out {not_included} features the rules do not include");
         eprintln!(
-            "left out {} areas osmium could not assemble",
-            features.not_assembled()
+            "osmium left out {} objects with geometry errors",
+            features.geometry_errors()
         );
         eprintln!("wrote {written} features to {}", self.output.display());
         Ok(())
