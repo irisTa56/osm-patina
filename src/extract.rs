@@ -31,9 +31,9 @@ pub(crate) enum ExtractError {
     OutputUnreadable(ReadError),
     #[error("the area to cut to cannot be written for osmium: {0}")]
     AreaUnwritable(std::io::Error),
-    #[error("what osmium exported cannot be read: {0}")]
+    #[error("osmium exported a line that is not a feature: {0}")]
     FeatureUnreadable(#[from] FeatureError),
-    #[error("what osmium exported cannot be read: {0}")]
+    #[error("osmium's export cannot be read: {0}")]
     ExportUnreadable(std::io::Error),
 }
 

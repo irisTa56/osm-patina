@@ -545,9 +545,10 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
 }
 
 /// A directory holding an `osmium` that passes every call through to the real
-/// one, except the final export of the features, which it cuts short: it
-/// prints the first lines of what the real one prints, then fails.
-fn failing_export_path(name: &str) -> std::ffi::OsString {
+/// one, except the final export of the features, in whose place it runs the
+/// shell commands `export`, where `$real` is the real one. Returns a `PATH`
+/// that finds it first.
+fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
     let path_var = std::env::var_os("PATH").expect("the test has a PATH");
     let real = std::env::split_paths(&path_var)
         .map(|directory| directory.join("osmium"))
@@ -561,15 +562,15 @@ fn failing_export_path(name: &str) -> std::ffi::OsString {
         &stub,
         format!(
             "#!/bin/sh\n\
+             real='{real}'\n\
              for argument in \"$@\"; do\n\
              \tcase \"$argument\" in\n\
              \t--attributes=type,id,version,timestamp)\n\
-             \t\t'{real}' \"$@\" | head -n 3\n\
-             \t\techo 'stub osmium: the export broke off' >&2\n\
-             \t\texit 1;;\n\
+             \t\t{export}\n\
+             \t\texit;;\n\
              \tesac\n\
              done\n\
-             exec '{real}' \"$@\"\n"
+             exec \"$real\" \"$@\"\n"
         ),
     )
     .expect("the stub is written");
@@ -588,7 +589,14 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
     let before = written(&path);
     assert!(!before.is_empty(), "the first build wrote no feature");
     let failing = command(&EXTRACT, &path)
-        .env("PATH", failing_export_path("failing-export"))
+        .env(
+            "PATH",
+            stub_export_path(
+                "failing-export",
+                "\"$real\" \"$@\" | head -n 3; \
+                 echo 'stub osmium: the export broke off' >&2; exit 1",
+            ),
+        )
         .output()
         .expect("the command starts");
     let said = assert_refused(&failing);
@@ -598,6 +606,32 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
         before,
         "the failed build changed the earlier output"
     );
+}
+
+#[test]
+fn an_exported_line_that_is_no_feature_is_reported_as_one() {
+    let path = list("no-feature.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env("PATH", stub_export_path("no-feature", "echo '{}'"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("osmium exported a line that is not a feature: "),
+        "{said}"
+    );
+}
+
+/// The byte 255 is in no UTF-8 text.
+#[test]
+fn an_export_that_is_not_text_is_reported_as_unreadable() {
+    let path = list("no-text.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env("PATH", stub_export_path("no-text", "printf '\\377\\n'"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(said.contains("osmium's export cannot be read: "), "{said}");
 }
 
 /// A list that names a municipality twice, by name and by id, names one.
