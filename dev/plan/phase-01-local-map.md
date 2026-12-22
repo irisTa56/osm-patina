@@ -21,7 +21,7 @@ A mapper looking at the window sees which features have gone longest without one
   - A closed way is one feature, drawn as a line or as an area by its tags, not as both.
     - Its own `area=yes` or `area=no` decides where it has one, and otherwise the tags the rules admit it by, each of which they take for a line or for an area, so that none they admit is left out for want of a shape.
     - One admitted by tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
-    - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that the fence still shows as a line.
+  - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that a fence around a field still shows as a line.
   - tylertoo drops at zoom 16 an area too small for a tile's grid to encode (A013); which options to build with is left to building.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
   - Further out than zoom 16, tylertoo thins the features as 0005 describes, so one can be missing there until the map is zoomed in.
@@ -237,7 +237,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Given no font for Japanese, the window still opens, and says that some names cannot be drawn.
   - Check: automated tests on the fixture's map.
     - One compares the colour of every feature in what the program hands walkers with the colour the legend gives for that feature's date, which is the same for a point, a line, and an area of one date.
-    - One renders the window to an image while the base map's service does not answer (A012), and finds each feature drawn in that colour.
+    - One renders the window to an image while the base map's service does not answer (A012), and finds each feature drawn in that colour, and an area's edge told apart from its inside.
     - The others drive the window without showing it (A011), and work out each date, detail, and link from what the fixture was written to hold.
     - They wait on no host other than the machine they run on.
 - **To the eye, the stand-in area's window reads and answers over the base map** — verifies R003, R004, R006, R010, A008, A009, A010.
