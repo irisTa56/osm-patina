@@ -222,7 +222,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Further out than zoom 10, no feature is drawn, and the window says that zooming in shows them.
   - Built from municipalities too far apart to fit the window at zoom 10, the window opens at zoom 10 over the area's centre.
   - Points, lines, and areas are coloured by last-edit date on one scale, and a legend says which date each colour stands for.
-  - An area is drawn with its outline, in the area's own colour but told apart from its fill.
+  - An area is drawn with its outline, as R002 has it.
   - A selected point, line, and area each show their type, id, version, and last-edit date, and a link to that object on openstreetmap.org.
   - Selecting inside a small area that lies within a larger one, across a tile's edge, selects the small one.
   - Selecting where two areas overlap, neither within the other, at a point where the tile holds less of the larger one, selects the one smaller as a whole.
@@ -237,7 +237,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Given no font for Japanese, the window still opens, and says that some names cannot be drawn.
   - Check: automated tests on the fixture's map.
     - One compares the colour of every feature in what the program hands walkers with the colour the legend gives for that feature's date, which is the same for a point, a line, and an area of one date.
-    - One renders the window to an image while the base map's service does not answer (A012), and finds each feature drawn in that colour, and an area's edge told apart from its inside.
+    - One renders the window to an image while the base map's service does not answer (A012), and finds each feature drawn in that colour, and each area's outline as R002 has it.
     - The others drive the window without showing it (A011), and work out each date, detail, and link from what the fixture was written to hold.
     - They wait on no host other than the machine they run on.
 - **To the eye, the stand-in area's window reads and answers over the base map** — verifies R003, R004, R006, R010, A008, A009, A010.
