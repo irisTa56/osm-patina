@@ -19,8 +19,8 @@ A mapper looking at the window sees which features have gone longest without one
   - Adding a municipality is adding it to the file and building the archive again over all of them; the program keeps no list of its own.
 - **R002**: The map draws the features in the area that the [roadmap's scope](../ROADMAP.md#scope) covers, each one once, every one of them at zoom 16 and closer but for any tylertoo drops there, which the build reports ([0005](../decisions/0005-features-as-vector-tiles-tylertoo-builds.md)).
   - A closed way is one feature, drawn as a line or as an area by its tags, not as both.
-    - Every tag the rules admit stands for one or the other, so that no closed way they admit is left out for want of a shape.
-    - One with tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
+    - Its own `area=yes` or `area=no` decides where it has one, and otherwise the tags the rules admit it by, each of which they take for a line or for an area, so that none they admit is left out for want of a shape.
+    - One admitted by tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
     - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that the fence still shows as a line.
   - tylertoo drops at zoom 16 an area too small for a tile's grid to encode (A013); which options to build with is left to building.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
@@ -205,7 +205,7 @@ A mapper looking at the window sees which features have gone longest without one
       - a tagged way with one node inside the area and one outside it, coming out whole;
       - a boundary relation S1, with ways and nodes of its own, that is a member of one municipality's relation and lies inside that municipality, and a boundary relation S2 that is a member of S1 and lies inside S1, with a tagged object inside S2, one inside S1 but outside S2, and one inside the municipality but outside S1;
       - a closed way tagged as a line, one tagged as an area, and one with tags of both, such as a fence around a field, each coming out once, the first as a line and the others as areas;
-      - an administrative boundary relation with no other tag the rules admit, and one that is a park as well;
+      - an administrative boundary with no other tag the rules admit, as a way and as a relation, a boundary way that is a road as well, and a boundary relation that is a park as well;
       - two lines of the same kind that touch end to end, long enough that joined they would reach more than a pixel past either at the zooms checked;
       - a tagged way with its two nodes at one position;
       - an area of about 1 cm on a side;
@@ -222,7 +222,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Further out than zoom 10, no feature is drawn, and the window says that zooming in shows them.
   - Built from municipalities too far apart to fit the window at zoom 10, the window opens at zoom 10 over the area's centre.
   - Points, lines, and areas are coloured by last-edit date on one scale, and a legend says which date each colour stands for.
-  - An area is drawn with its outline, which can be told from its fill.
+  - An area is drawn with its outline, in the area's own colour but told apart from its fill.
   - A selected point, line, and area each show their type, id, version, and last-edit date, and a link to that object on openstreetmap.org.
   - Selecting inside a small area that lies within a larger one, across a tile's edge, selects the small one.
   - Selecting where two areas overlap, neither within the other, at a point where the tile holds less of the larger one, selects the one smaller as a whole.
