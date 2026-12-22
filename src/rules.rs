@@ -203,3 +203,28 @@ impl Rules {
             .any(|entry| entry.matches(feature))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A key takes out every value of its own that is a line, and no value of
+    /// another key. A tag stands as it is.
+    #[test]
+    fn areas_are_written_for_osmium_with_the_lines_of_their_key_taken_out() {
+        let rules: Rules = toml::from_str(
+            r#"
+            [include]
+            area_by_default = ["building", "natural", "leisure", "highway=rest_area"]
+            line_by_default = [
+                "highway", "highway=steps", "natural=cliff", "leisure=track", "natural=coastline",
+            ]
+            "#,
+        )
+        .expect("the text holds rules");
+        assert_eq!(
+            JsonValue::from(rules.export_config()).to_string(),
+            r#"{"area_tags":["building","natural!=cliff,coastline","leisure!=track","highway=rest_area"]}"#
+        );
+    }
+}

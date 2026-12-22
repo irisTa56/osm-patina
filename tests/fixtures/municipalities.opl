@@ -134,8 +134,6 @@ w115 v1 t2020-01-01T00:00:00Z Tsurface=asphalt Nn126,n127
 # A building inside Example West whose outline crosses itself, which osmium
 # makes no area of.
 w116 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn130,n132,n131,n133,n130
-# Another closed way whose tag is a line though its key is an area.
-w117 v1 t2020-01-01T00:00:00Z Tnatural=cliff Nn126,n127,n128,n129,n126
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.
