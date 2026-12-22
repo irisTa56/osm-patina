@@ -437,6 +437,13 @@ fn an_administrative_boundary_is_not_written() {
     }
 }
 
+/// Relation 15 is a boundary and a park, as the boundary of a garden may be.
+#[test]
+fn an_administrative_boundary_with_a_tag_the_rules_include_is_written() {
+    let written = built("boundary-and-park.txt", "Example City\n");
+    assert_eq!(times(&written, "relation", 15), 1);
+}
+
 /// A rule may name a tag, which brings in that value of its key alone.
 #[test]
 fn a_rule_of_a_tag_includes_no_other_value_of_its_key() {
@@ -490,8 +497,8 @@ fn a_closed_way_that_says_whether_it_is_an_area_is_written_as_it_says() {
     assert_eq!(kind(track), "line", "way 113 has area=no");
 }
 
-/// Way 114 is a coastline and way 110 a meadow, whose keys are areas in these
-/// rules but for some of their values.
+/// Way 114 is a coastline, way 117 a cliff, and way 110 a meadow, whose keys are
+/// areas in these rules but for some of their values.
 #[test]
 fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
     let written = built_by(
@@ -502,6 +509,8 @@ fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
     );
     let coastline = geometry(&written, "way", 114);
     assert_eq!(kind(coastline), "line", "way 114 is a coastline");
+    let cliff = geometry(&written, "way", 117);
+    assert_eq!(kind(cliff), "line", "way 117 is a cliff");
     let meadow = geometry(&written, "way", 110);
     assert_eq!(kind(meadow), "area", "way 110 is a meadow");
 }
