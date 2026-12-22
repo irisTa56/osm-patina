@@ -4,6 +4,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use geojson::{JsonObject, JsonValue};
 use serde::Deserialize;
 
 use crate::feature::Feature;
@@ -47,6 +48,28 @@ impl Include {
                 matches: in_both,
             })
         }
+    }
+
+    /// What makes an area of a closed way, as osmium's filter expressions: a
+    /// key is written with the values of it that the other list takes out, as
+    /// in `natural!=cliff,coastline`.
+    fn area_expressions(&self) -> Vec<String> {
+        self.area_by_default
+            .iter()
+            .map(|area| {
+                let lines: Vec<&str> = self
+                    .line_by_default
+                    .iter()
+                    .filter(|line| area.value.is_none() && line.key == area.key)
+                    .filter_map(|line| line.value.as_deref())
+                    .collect();
+                if lines.is_empty() {
+                    area.to_string()
+                } else {
+                    format!("{}!={}", area.key, lines.join(","))
+                }
+            })
+            .collect()
     }
 }
 
@@ -150,6 +173,22 @@ impl Rules {
         })?;
         rules.include.check(path)?;
         Ok(rules)
+    }
+
+    /// The configuration by which `osmium export` writes each closed way once,
+    /// as the line or the area the rules take it for:
+    /// <https://docs.osmcode.org/osmium/latest/osmium-export.html#area-handling>
+    pub(crate) fn export_config(&self) -> JsonObject {
+        let areas = self.include.area_expressions();
+        // osmium takes an empty list for one that every tag is in.
+        let areas = if areas.is_empty() {
+            JsonValue::from(false)
+        } else {
+            JsonValue::from(areas)
+        };
+        // With no `linear_tags`, a closed way that matches none of these is a
+        // line. `area=yes` and `area=no` go before them.
+        JsonObject::from_iter([("area_tags".to_owned(), areas)])
     }
 
     /// Whether the rules bring `feature` onto the map.

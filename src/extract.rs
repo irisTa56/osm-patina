@@ -1,16 +1,18 @@
 //! The regional extract a map is built from, read by running osmium.
 
 use std::ffi::OsStr;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
+use geojson::JsonValue;
 use tempfile::TempDir;
 
 use crate::area::Area;
 use crate::boundaries::{Boundaries, ReadError};
 use crate::feature::{Feature, FeatureError};
+use crate::rules::Rules;
 
 /// A regional extract on disk, in a format osmium reads.
 #[derive(Debug)]
@@ -31,6 +33,8 @@ pub(crate) enum ExtractError {
     OutputUnreadable(ReadError),
     #[error("the area to cut to cannot be written for osmium: {0}")]
     AreaUnwritable(std::io::Error),
+    #[error("the configuration of the export cannot be written for osmium: {0}")]
+    ConfigUnwritable(std::io::Error),
     #[error("osmium exported a line that is not a feature: {0}")]
     FeatureUnreadable(#[from] FeatureError),
     #[error("osmium's export cannot be read: {0}")]
@@ -136,15 +140,20 @@ pub(crate) struct Cut {
 }
 
 impl Cut {
-    /// Starts osmium exporting the features of the cut, which the returned
-    /// iterator reads as osmium writes them.
+    /// Starts osmium exporting the features of the cut, each closed way as the
+    /// line or the area `rules` take it for, which the returned iterator reads
+    /// as osmium writes them. Features the rules do not include come too.
     ///
     /// # Errors
     ///
-    /// Returns [`ExtractError::NoScratch`] where no file can be made for what
-    /// osmium says, and [`ExtractError::OsmiumNotRun`] where osmium does not
+    /// Returns [`ExtractError::ConfigUnwritable`] where what the rules say
+    /// cannot be written for osmium, [`ExtractError::NoScratch`] where no file
+    /// can be made for what osmium says, and [`ExtractError::OsmiumNotRun`] where osmium does not
     /// start.
-    pub(crate) fn features(&self) -> Result<Features, ExtractError> {
+    pub(crate) fn features(&self, rules: &Rules) -> Result<Features, ExtractError> {
+        let config = self.scratch.path().join("export.json");
+        fs::write(&config, JsonValue::from(rules.export_config()).to_string())
+            .map_err(ExtractError::ConfigUnwritable)?;
         // A file rather than a pipe, which osmium could fill while the export
         // is read, and then wait on.
         let stderr = self.scratch.path().join("export.stderr");
@@ -152,6 +161,8 @@ impl Cut {
             .args([
                 OsStr::new("export"),
                 OsStr::new("--no-progress"),
+                OsStr::new("--config"),
+                config.as_os_str(),
                 OsStr::new("--attributes=type,id,version,timestamp"),
                 OsStr::new("--format-option=print_record_separator=false"),
                 OsStr::new("-f"),
@@ -207,7 +218,7 @@ impl Features {
         if status.success() {
             return Ok(());
         }
-        let stderr = std::fs::read_to_string(&self.stderr).unwrap_or_default();
+        let stderr = fs::read_to_string(&self.stderr).unwrap_or_default();
         Err(ExtractError::OsmiumFailed {
             stderr: stderr.trim().to_owned(),
         })

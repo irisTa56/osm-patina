@@ -450,6 +450,72 @@ fn a_rule_of_a_tag_includes_no_other_value_of_its_key() {
     assert_eq!(times(&written, "node", 101), 0, "node 101 is a bakery");
 }
 
+/// The kind of geometry that WKB in little-endian order holds.
+fn kind(wkb: &[u8]) -> &'static str {
+    match wkb.get(..5) {
+        Some([1, 2, 0, 0, 0]) => "line",
+        Some([1, 6, 0, 0, 0]) => "area",
+        _ => panic!("neither a line nor a multipolygon: {wkb:?}"),
+    }
+}
+
+/// Asserts that `written` has each closed way inside Example City once, as what
+/// its tags stand for.
+fn assert_closed_ways_by_their_tags(written: &[Written]) {
+    for (id, tagged, expected) in [
+        (108, "a footway", "line"),
+        (109, "a building", "area"),
+        (110, "a fence around a meadow", "area"),
+        (111, "a part of a building", "area"),
+    ] {
+        assert_eq!(
+            kind(geometry(written, "way", id)),
+            expected,
+            "way {id} is {tagged}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_way_is_written_once_as_a_line_or_an_area_by_its_tags() {
+    assert_closed_ways_by_their_tags(&built("closed-ways.txt", "Example City\n"));
+}
+
+#[test]
+fn a_closed_way_that_says_whether_it_is_an_area_is_written_as_it_says() {
+    let written = built("area-tag.txt", "Example City\n");
+    let square = geometry(&written, "way", 112);
+    assert_eq!(kind(square), "area", "way 112 has area=yes");
+    let track = geometry(&written, "way", 113);
+    assert_eq!(kind(track), "line", "way 113 has area=no");
+}
+
+/// Way 114 is a coastline, whose key is an area in these rules, and way 109 a
+/// building.
+#[test]
+fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
+    let written = built_by(
+        "tag-before-key",
+        "[include]\n\
+         area_by_default = [\"natural\", \"building\"]\n\
+         line_by_default = [\"natural=cliff\", \"natural=coastline\"]\n",
+    );
+    let coastline = geometry(&written, "way", 114);
+    assert_eq!(kind(coastline), "line", "way 114 is a coastline");
+    let building = geometry(&written, "way", 109);
+    assert_eq!(kind(building), "area", "way 109 is a building");
+}
+
+/// osmium takes an empty list of areas for one that every tag is in.
+#[test]
+fn rules_with_no_area_write_a_closed_way_as_a_line() {
+    let written = built_by(
+        "no-area",
+        "[include]\narea_by_default = []\nline_by_default = [\"highway\"]\n",
+    );
+    assert_eq!(kind(geometry(&written, "way", 108)), "line", "way 108");
+}
+
 /// Run from the repository's root, the command finds the rules kept there.
 #[test]
 fn without_rules_given_the_command_builds_by_the_repository_s_own() {
@@ -603,15 +669,14 @@ fn the_command_reports_how_many_features_it_wrote_and_where() {
     assert!(said.contains(&expected), "{said}");
 }
 
-/// Outside Example City, osmium keeps node 118 and way 107, a closed way, which
-/// it exports both as a line and as an area.
+/// Outside Example City, osmium keeps node 118 and way 107.
 #[test]
 fn the_command_reports_how_many_features_outside_the_area_it_left_out() {
     let output = build(&list("left-out.txt", "Example City\n"));
     assert!(output.status.success(), "the build failed");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(
-        said.contains("left out 3 features with no node in the area\n"),
+        said.contains("left out 2 features with no node in the area\n"),
         "{said}"
     );
 }

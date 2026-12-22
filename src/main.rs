@@ -123,7 +123,7 @@ impl Build {
         let mut writer = GeoParquetWriter::create(&self.output)?;
         let mut outside: u64 = 0;
         let mut not_included: u64 = 0;
-        for feature in cut.features()? {
+        for feature in cut.features(&rules)? {
             let feature = feature?;
             if !area.reaches(&feature) {
                 outside += 1;
