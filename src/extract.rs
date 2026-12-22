@@ -148,8 +148,8 @@ impl Cut {
     ///
     /// Returns [`ExtractError::ConfigUnwritable`] where what the rules say
     /// cannot be written for osmium, [`ExtractError::NoScratch`] where no file
-    /// can be made for what osmium says, and [`ExtractError::OsmiumNotRun`] where osmium does not
-    /// start.
+    /// can be made for what osmium says, and [`ExtractError::OsmiumNotRun`]
+    /// where osmium does not start.
     pub(crate) fn features(&self, rules: &Rules) -> Result<Features, ExtractError> {
         let config = self.scratch.path().join("export.json");
         fs::write(&config, JsonValue::from(rules.export_config()).to_string())
