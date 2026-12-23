@@ -457,6 +457,46 @@ fn a_rule_of_a_tag_includes_no_other_value_of_its_key() {
     assert_eq!(times(&written, "node", 101), 0, "node 101 is a bakery");
 }
 
+#[test]
+fn an_included_object_the_rules_exclude_is_not_written() {
+    let written = built("excluded.txt", "Example City\n");
+    assert_eq!(times(&written, "node", 134), 0, "node 134 is indoors");
+    assert_eq!(times(&written, "way", 117), 0, "way 117 is indoors");
+}
+
+/// Node 135 is a bench with `indoor=no`, which `except` names.
+#[test]
+fn an_object_with_an_excepted_tag_is_written() {
+    let written = built("excepted.txt", "Example City\n");
+    assert_eq!(times(&written, "node", 135), 1, "node 135 is not indoors");
+}
+
+/// Node 135 is a bench with `indoor=no`, which these rules except from `indoor`
+/// and not from `amenity=bench`.
+#[test]
+fn an_excepted_tag_takes_back_no_exclusion_by_another_key() {
+    let written = built_by(
+        "except-other-key",
+        "[include]\n\
+         area_by_default = [\"amenity\", \"shop\"]\n\
+         line_by_default = []\n\
+         [exclude]\n\
+         any_of = [\"indoor\", \"amenity=bench\"]\n\
+         except = [\"indoor=no\"]\n",
+    );
+    assert_eq!(times(&written, "node", 135), 0, "node 135 is a bench");
+    assert_eq!(times(&written, "node", 101), 1, "node 101 is a bakery");
+}
+
+#[test]
+fn rules_with_no_exclude_leave_nothing_included_out() {
+    let written = built_by(
+        "no-exclude",
+        "[include]\narea_by_default = [\"shop\"]\nline_by_default = []\n",
+    );
+    assert_eq!(times(&written, "node", 134), 1, "node 134 is a shop");
+}
+
 /// The kind of geometry that WKB in little-endian order holds.
 fn kind(wkb: &[u8]) -> &'static str {
     match wkb.get(..5) {
@@ -558,6 +598,8 @@ fn without_rules_given_the_command_builds_by_the_repository_s_own() {
         0,
         "no rule names node 125's tag"
     );
+    assert_eq!(times(&written, "node", 134), 0, "node 134 is indoors");
+    assert_eq!(times(&written, "node", 135), 1, "node 135 is not indoors");
 }
 
 #[test]
@@ -717,6 +759,19 @@ fn the_command_reports_how_many_features_the_rules_left_out() {
     );
 }
 
+/// Node 134 and way 117 are indoors. Node 136 is as well, but no rule includes
+/// it.
+#[test]
+fn the_command_reports_how_many_included_features_the_rules_excluded() {
+    let output = build(&list("rules-excluded.txt", "Example City\n"));
+    assert!(output.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        said.contains("left out 2 features the rules exclude\n"),
+        "{said}"
+    );
+}
+
 /// What the command says of rules it refuses.
 fn refusal_of_rules(name: &str, rules: &str) -> String {
     let (output, _) = build_by(name, rules, "Example City\n");
@@ -748,6 +803,22 @@ fn rules_with_an_item_the_program_does_not_know_are_refused_by_its_name() {
     assert!(said.contains("unknown field `lines_by_default`"), "{said}");
 }
 
+/// An `except` that is misspelt would otherwise go unread, and the features it
+/// names be left out.
+#[test]
+fn an_exclude_with_an_item_the_program_does_not_know_is_refused_by_its_name() {
+    let said = refusal_of_rules(
+        "unknown-exclude-item",
+        "[include]\n\
+         area_by_default = [\"building\"]\n\
+         line_by_default = []\n\
+         [exclude]\n\
+         any_of = [\"indoor\"]\n\
+         exept = [\"indoor=no\"]\n",
+    );
+    assert!(said.contains("unknown field `exept`"), "{said}");
+}
+
 #[test]
 fn rules_that_include_nothing_are_refused() {
     let said = refusal_of_rules(
@@ -770,6 +841,29 @@ fn rules_with_one_key_or_tag_in_both_lists_are_refused_by_it() {
     );
     assert!(
         said.contains("both-lists.toml has in both lists: building, natural=cliff\n"),
+        "{said}"
+    );
+}
+
+/// `indoor=no` is an exception to `indoor`. The others name a key that is not in
+/// `any_of`, one that is there by another tag alone, a key and no tag of it, and
+/// a tag that `any_of` names itself.
+#[test]
+fn an_except_entry_that_is_no_exception_to_a_key_is_refused_by_it() {
+    let said = refusal_of_rules(
+        "no-exception",
+        "[include]\n\
+         area_by_default = [\"building\"]\n\
+         line_by_default = []\n\
+         [exclude]\n\
+         any_of = [\"indoor\", \"level=1\", \"indoor=room\"]\n\
+         except = [\"indoor=no\", \"outdoor=yes\", \"level=2\", \"indoor\", \"indoor=room\"]\n",
+    );
+    assert!(
+        said.contains(
+            "no-exception.toml has in `except` what is not a tag of a key in `any_of`, \
+             or is in `any_of` itself: outdoor=yes, level=2, indoor, indoor=room\n"
+        ),
         "{said}"
     );
 }
