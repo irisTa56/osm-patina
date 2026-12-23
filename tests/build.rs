@@ -539,6 +539,25 @@ fn rules_with_no_exclude_leave_nothing_included_out() {
     assert_eq!(times(&written, "node", 134), 1, "node 134 is a shop");
 }
 
+/// Node 135 has `indoor=no`, which is an exception only where `except` names it.
+#[test]
+fn an_exclude_with_no_except_leaves_out_every_value_of_its_key() {
+    let written = built_by(
+        "no-except",
+        "[include]\n\
+         area_by_default = [\"amenity\", \"shop\"]\n\
+         line_by_default = []\n\
+         [exclude]\n\
+         any_of = [\"indoor\"]\n",
+    );
+    assert_eq!(
+        times(&written, "node", 135),
+        0,
+        "node 135 has an indoor tag"
+    );
+    assert_eq!(times(&written, "node", 101), 1, "node 101 has none");
+}
+
 /// The kind of geometry that WKB in little-endian order holds.
 fn kind(wkb: &[u8]) -> &'static str {
     match wkb.get(..5) {
@@ -843,6 +862,18 @@ fn rules_with_an_item_the_program_does_not_know_are_refused_by_its_name() {
     );
     assert!(said.contains("unknown-item.toml"), "{said}");
     assert!(said.contains("unknown field `lines_by_default`"), "{said}");
+}
+
+#[test]
+fn an_exclude_that_does_not_say_what_to_leave_out_is_refused() {
+    let said = refusal_of_rules(
+        "empty-exclude",
+        "[include]\n\
+         area_by_default = [\"building\"]\n\
+         line_by_default = []\n\
+         [exclude]\n",
+    );
+    assert!(said.contains("missing field `any_of`"), "{said}");
 }
 
 /// An `except` that is misspelt would otherwise go unread, and the features it
