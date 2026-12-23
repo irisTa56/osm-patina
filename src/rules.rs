@@ -14,6 +14,8 @@ use crate::feature::Feature;
 #[serde(deny_unknown_fields)]
 pub(crate) struct Rules {
     include: Include,
+    #[serde(default)]
+    exclude: Exclude,
 }
 
 /// What brings a feature onto the map, in two lists by the shape a closed way
@@ -70,6 +72,55 @@ impl Include {
                 }
             })
             .collect()
+    }
+}
+
+/// What keeps a feature off the map though it is included.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Exclude {
+    any_of: Vec<Match>,
+    /// Tags that bring a feature back from the exclusion of their key.
+    #[serde(default)]
+    except: Vec<Match>,
+}
+
+impl Exclude {
+    /// Refuses exceptions, read from the file at `path`, that are none to a key
+    /// the features are left out by.
+    fn check(&self, path: &Path) -> Result<(), RulesError> {
+        let idle: Vec<String> = self
+            .except
+            .iter()
+            .filter(|tag| {
+                let of_a_key = self
+                    .any_of
+                    .iter()
+                    .any(|entry| entry.value.is_none() && entry.key == tag.key);
+                !of_a_key || self.any_of.contains(tag)
+            })
+            .map(ToString::to_string)
+            .collect();
+        if idle.is_empty() {
+            Ok(())
+        } else {
+            Err(RulesError::NoException {
+                path: path.to_owned(),
+                matches: idle,
+            })
+        }
+    }
+
+    /// Whether `feature` has any of the keys or tags, but for a tag excepted
+    /// from its key.
+    fn matches(&self, feature: &Feature) -> bool {
+        self.any_of.iter().any(|entry| {
+            entry.matches(feature)
+                && !self
+                    .except
+                    .iter()
+                    .any(|tag| tag.key == entry.key && tag.matches(feature))
+        })
     }
 }
 
@@ -154,6 +205,12 @@ pub(crate) enum RulesError {
     NothingIncluded { path: PathBuf },
     #[error("{} has in both lists: {}", path.display(), .matches.join(", "))]
     InBothLists { path: PathBuf, matches: Vec<String> },
+    #[error(
+        "{} has in `except` what is not a tag of a key in `any_of`, or is in `any_of` itself: {}",
+        path.display(),
+        .matches.join(", ")
+    )]
+    NoException { path: PathBuf, matches: Vec<String> },
 }
 
 impl Rules {
@@ -163,8 +220,10 @@ impl Rules {
     ///
     /// Returns [`RulesError::Unreadable`] where the file cannot be read,
     /// [`RulesError::NotRules`] where it does not hold rules as TOML,
-    /// [`RulesError::NothingIncluded`] where its lists are empty, and
-    /// [`RulesError::InBothLists`] where they share a key or a tag.
+    /// [`RulesError::NothingIncluded`] where both lists of `[include]` are
+    /// empty, [`RulesError::InBothLists`] where they share a key or a tag, and
+    /// [`RulesError::NoException`] where an entry of `except` is no exception to
+    /// a key in `any_of`.
     pub(crate) fn read(path: &Path) -> Result<Self, RulesError> {
         let text = fs::read_to_string(path).map_err(|source| RulesError::Unreadable {
             path: path.to_owned(),
@@ -175,6 +234,7 @@ impl Rules {
             source,
         })?;
         rules.include.check(path)?;
+        rules.exclude.check(path)?;
         Ok(rules)
     }
 
@@ -194,13 +254,19 @@ impl Rules {
         JsonObject::from_iter([("area_tags".to_owned(), areas)])
     }
 
-    /// Whether the rules bring `feature` onto the map.
+    /// Whether the rules bring `feature` onto the map, if they do not also
+    /// [exclude](Self::exclude) it.
     pub(crate) fn include(&self, feature: &Feature) -> bool {
         self.include
             .area_by_default
             .iter()
             .chain(&self.include.line_by_default)
             .any(|entry| entry.matches(feature))
+    }
+
+    /// Whether the rules keep `feature` off the map though they include it.
+    pub(crate) fn exclude(&self, feature: &Feature) -> bool {
+        self.exclude.matches(feature)
     }
 }
 

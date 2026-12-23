@@ -3,3 +3,7 @@
 [include]
 area_by_default = ["amenity", "building", "building:part", "landuse", "leisure", "natural", "shop"]
 line_by_default = ["barrier", "highway"]
+
+[exclude]
+any_of = ["indoor"]
+except = ["indoor=no"]

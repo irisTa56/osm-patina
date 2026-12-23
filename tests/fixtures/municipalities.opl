@@ -87,10 +87,16 @@ n130 v1 t2020-01-01T00:00:00Z x-0.16 y0.02
 n131 v1 t2020-01-01T00:00:00Z x-0.15 y0.02
 n132 v1 t2020-01-01T00:00:00Z x-0.15 y0.03
 n133 v1 t2020-01-01T00:00:00Z x-0.16 y0.03
+# Nodes inside Example City: a shop and a door said to be indoors, the door with
+# no tag that a rule includes, and a bench said not to be.
+n134 v1 t2020-01-01T00:00:00Z Tshop=clothes,indoor=yes x0.08 y0.04
+n135 v1 t2020-01-01T00:00:00Z Tamenity=bench,indoor=no x0.09 y0.04
+n136 v1 t2020-01-01T00:00:00Z Tindoor=door x0.08 y0.05
 
-# Example City's boundary, in two halves.
-w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
-w2 v1 t2020-01-01T00:00:00Z Nn3,n4,n1
+# Example City's boundary, in two halves tagged as one, the second a road as
+# well.
+w1 v1 t2020-01-01T00:00:00Z Tboundary=administrative,admin_level=7 Nn1,n2,n3
+w2 v1 t2020-01-01T00:00:00Z Tboundary=administrative,admin_level=7,highway=residential Nn3,n4,n1
 # A way that ends where it did not start.
 w3 v1 t2020-01-01T00:00:00Z Nn2,n5,n6
 # Example North's boundary.
@@ -134,6 +140,8 @@ w115 v1 t2020-01-01T00:00:00Z Tsurface=asphalt Nn126,n127
 # A building inside Example West whose outline crosses itself, which osmium
 # makes no area of.
 w116 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn130,n132,n131,n133,n130
+# A way inside Example City said to be indoors by a value of its own.
+w117 v1 t2020-01-01T00:00:00Z Thighway=footway,indoor=footway Nn126,n127
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.

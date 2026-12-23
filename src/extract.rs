@@ -142,7 +142,8 @@ pub(crate) struct Cut {
 impl Cut {
     /// Starts osmium exporting the features of the cut, each closed way as the
     /// line or the area `rules` take it for, which the returned iterator reads
-    /// as osmium writes them. Features the rules do not include come too.
+    /// as osmium writes them. Features the rules do not include, or exclude, come
+    /// too.
     ///
     /// # Errors
     ///

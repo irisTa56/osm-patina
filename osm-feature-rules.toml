@@ -1,10 +1,11 @@
 # Which OpenStreetMap features `osm-patina build` puts on the map: those that
 # can be checked from outside, without asking anyone or going in.
 #
-# A feature with any of these keys or tags is on the map. The list a key or a
-# tag is in says what a closed way is taken for when it has no `area=yes` or
-# `area=no`; one that matches both lists is an area. A tag goes before its key:
-# `natural=coastline` is a line, though `natural` is an area.
+# A feature with any of these keys or tags is on the map, unless `[exclude]`
+# leaves it out. The list a key or a tag is in says what a closed way is taken
+# for when it has no `area=yes` or `area=no`; one that matches both lists is an
+# area. A tag goes before its key: `natural=coastline` is a line, though
+# `natural` is an area.
 [include]
 area_by_default = [
   "amenity",
@@ -45,3 +46,11 @@ line_by_default = [
   "natural=coastline",
   "natural=tree_row",
 ]
+
+# A feature `[include]` brings in is still left out when it has any of the keys
+# or tags in `any_of`. A tag in `except` takes the feature back from its key.
+[exclude]
+# Inside a building, where it cannot be checked from outside, but for
+# `indoor=no`, which says that the feature is outside.
+any_of = ["indoor"]
+except = ["indoor=no"]
