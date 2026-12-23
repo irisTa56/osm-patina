@@ -444,6 +444,48 @@ fn an_administrative_boundary_with_a_tag_the_rules_include_is_written() {
     assert_eq!(times(&written, "relation", 15), 1);
 }
 
+/// Ways 1 and 2 are the two halves of Example City's boundary, and way 2 is a
+/// road as well.
+#[test]
+fn a_way_of_an_administrative_boundary_is_written_only_as_the_road_it_is() {
+    let written = built("boundary-ways.txt", "Example City\n");
+    assert_eq!(times(&written, "way", 1), 0, "way 1 is a boundary alone");
+    let road = geometry(&written, "way", 2);
+    assert_eq!(kind(road), "line", "way 2 is a road");
+}
+
+/// The tests' own rules with one key added and one removed bring in the one node
+/// with the key added, take out the one with the key removed, and change no
+/// other feature.
+#[test]
+fn a_change_to_the_rules_changes_which_features_are_written() {
+    let rules = fs::read_to_string("tests/fixtures/rules.toml").expect("the rules are read");
+    let changed = rules.replace("\"shop\"", "\"noexit\"");
+    assert_ne!(
+        changed, rules,
+        "the tests' rules no longer name the key shop"
+    );
+    let before = built_by("rules-before", &rules);
+    let after = built_by("rules-after", &changed);
+    let only_in = |these: &[Written], those: &[Written]| -> Vec<(String, i64)> {
+        these
+            .iter()
+            .filter(|feature| !those.contains(feature))
+            .map(|feature| (feature.osm_type.clone(), feature.osm_id))
+            .collect()
+    };
+    assert_eq!(
+        only_in(&after, &before),
+        [("node".to_owned(), 125)],
+        "node 125 has the key noexit"
+    );
+    assert_eq!(
+        only_in(&before, &after),
+        [("node".to_owned(), 101)],
+        "node 101 is the one shop that is not indoors"
+    );
+}
+
 /// A rule may name a tag, which brings in that value of its key alone.
 #[test]
 fn a_rule_of_a_tag_includes_no_other_value_of_its_key() {

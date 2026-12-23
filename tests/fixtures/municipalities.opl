@@ -93,9 +93,10 @@ n134 v1 t2020-01-01T00:00:00Z Tshop=clothes,indoor=yes x0.08 y0.04
 n135 v1 t2020-01-01T00:00:00Z Tamenity=bench,indoor=no x0.09 y0.04
 n136 v1 t2020-01-01T00:00:00Z Tindoor=door x0.08 y0.05
 
-# Example City's boundary, in two halves.
-w1 v1 t2020-01-01T00:00:00Z Nn1,n2,n3
-w2 v1 t2020-01-01T00:00:00Z Nn3,n4,n1
+# Example City's boundary, in two halves tagged as one, the second a road as
+# well.
+w1 v1 t2020-01-01T00:00:00Z Tboundary=administrative,admin_level=7 Nn1,n2,n3
+w2 v1 t2020-01-01T00:00:00Z Tboundary=administrative,admin_level=7,highway=residential Nn3,n4,n1
 # A way that ends where it did not start.
 w3 v1 t2020-01-01T00:00:00Z Nn2,n5,n6
 # Example North's boundary.
