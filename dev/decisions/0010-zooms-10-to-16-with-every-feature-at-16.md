@@ -43,6 +43,6 @@ For closer views, the program enlarges pieces of zoom 16's tiles.
 - What each zoom holds, and the finer grid: tylertoo 0.9.2 with the settings and the input of the trial in [0011](0011-the-oldest-kept-further-out-and-none-joined.md), and again with `--extent 65536` in place of the default 4,096, 2026-12-23.
 - Tiles for each zoom added: `tylertoo stats` on zooms 15 and 16 of the archive tylertoo 0.8.0 built for [0009](0009-tylertoo-builds-the-tiles.md), 2026-10-25.
 - What fits one view: a window of 1,280 points, and the ground a zoom covers at Tokyo's latitude, computed.
-- What is narrower than the grid's step: the areas of that trial's zoom 16 compared with its input, and hand-written strips and spikes 0 to 10 cm wide and small holes, 2026-12-27.
+- What is narrower than the grid's step: the areas of zoom 16 in the trial of [0011](0011-the-oldest-kept-further-out-and-none-joined.md) compared with its input, and hand-written strips and spikes 0 to 10 cm wide and small holes, 2026-12-27.
 - How far the map zooms in: to 26, `src/zoom.rs` of walkers 0.65.0, 2026-12-27.
 - Enlarging a further zoom's tiles: the trial program of [0008](0008-one-archive-of-tiles-for-the-whole-area.md), over an archive whose closest zoom was 14, 2026-10-15.
