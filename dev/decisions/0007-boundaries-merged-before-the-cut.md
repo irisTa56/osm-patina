@@ -5,7 +5,7 @@
 
 ## Context
 
-The area is the union of the boundaries of the municipalities given, and osmium-tool cuts it out of the extract ([0005](0005-features-as-vector-tiles-tylertoo-builds.md)).
+The area is the union of the boundaries of the municipalities given, and osmium-tool cuts it out of the extract ([0008](0008-one-archive-of-tiles-for-the-whole-area.md)).
 [`osmium extract`](https://docs.osmcode.org/osmium/latest/osmium-extract.html) takes several polygons as one area only where they do not overlap.
 0005 says that distinct municipalities' boundaries do not, which is false, and its decision holds without it.
 
