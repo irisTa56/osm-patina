@@ -17,7 +17,7 @@ A mapper looking at the window sees which features have gone longest without one
   - The area is the union of the municipalities' boundaries, whether they touch, overlap, or lie apart, so a city may be given with one of its own wards ([0007](../decisions/0007-boundaries-merged-before-the-cut.md)).
   - Where the whole area does not fit the window at the furthest zoom the archive holds, the window opens at that zoom over the area's centre.
   - Adding a municipality is adding it to the file and building the archive again over all of them; the program keeps no list of its own.
-- **R002**: The map draws the features in the area that the [roadmap's scope](../ROADMAP.md#scope) covers, each one once, every one of them at zoom 16 and closer but for any tylertoo drops there, which the build reports ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
+- **R002**: The map draws the features in the area that the [roadmap's scope](../ROADMAP.md#scope) covers, each one once, every one of them at zoom 16 and closer but for any tylertoo drops there, which the build reports ([0012](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md)).
   - A closed way is one feature, drawn as a line or as an area by its tags, not as both.
     - Its own `area=yes` or `area=no` decides where it has one, and otherwise the tags the rules admit it by, each of which they take for a line or for an area, so that none they admit is left out for want of a shape.
     - One admitted by tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
@@ -25,11 +25,12 @@ A mapper looking at the window sees which features have gone longest without one
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
   - At zoom 16 and closer, neither a line nor an area is simplified: a line is drawn with every vertex of its object, and an area's outline passes through every vertex of its own, to the nearest point of the tile's grid.
     - tylertoo can leave out a vertex of an area that lies on a straight edge, which changes nothing of the outline.
-    - An area, or a part of one, narrower than about a step of the tile's grid, 12 cm at Tokyo's latitude, can go missing there ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
-  - Further out than zoom 16, a feature can be missing until the map is zoomed in ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)).
+    - An area, or a part of one, narrower than about a step of the tile's grid, under a centimetre, can go missing there ([0012](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md)).
+  - Further out than zoom 16, a feature can be missing until the map is zoomed in ([0013](../decisions/0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md)).
     - A line or an area under about half a pixel across there is not drawn, however old it is.
-    - The others are thinned, those longest without an edit kept first, but in a tile over the size limit, which loses features whatever their age.
+    - The others are thinned, those longest without an edit kept first, in every tile whatever it comes to weigh.
   - A feature drawn further out is never joined with another, so what is drawn there is selected and coloured as the one object it was built from.
+    - The command that builds the archive warns where tylertoo's report of the build counts a feature merged with another, or left out for its tile's size, neither of which the settings it is given should bring about.
   - Further out than the furthest zoom the archive holds, zoom 10, no feature is drawn, and the window says that zooming in shows them.
   - A feature is built from a tagged node, a tagged way, or a relation of type multipolygon or boundary.
     - A relation of any other type is not a feature.
@@ -62,7 +63,7 @@ A mapper looking at the window sees which features have gone longest without one
   - The archive is built within 15 minutes of its command starting, from an extract of about 500 MB.
   - Within 1 second of the other command starting, the window shows the features of its opening view.
   - While the map is panned and zoomed, the interval between frames is within 20 ms at the 95th percentile, both over the opening view of the whole area and around Tokyo Station at zoom 14 and closer, where about 108,000 features lie within a 5 km square.
-    - The opening view is held to it as well, since it is the first view the window shows and is drawn from the further zooms, whose tiles are the largest: in a trial build of Tokyo's mainland with tylertoo 0.9.2, tiles at zooms 10 to 12 went over its size limit, and none closer did ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
+    - The opening view is held to it as well, since it is the first view the window shows and is drawn from the further zooms, whose tiles are the largest, with no limit set on their size ([0013](../decisions/0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md)).
 - **R009**: The program is written in Rust ([0003](../decisions/0003-rust-for-the-program.md)) and draws the map itself, in no page or browser and with no JavaScript ([0004](../decisions/0004-map-drawn-in-rust-in-a-native-window.md)), and its automated checks run in `mise run pre-commit` and in CI.
   - The tests that drive the window run on a developer's machine first, and in CI as far as its runner can run them, a preference that makes CI the best effort for these tests.
 - **R010**: The features are drawn over a base map in muted colours, with its place and street names above them.
@@ -99,12 +100,13 @@ A mapper looking at the window sees which features have gone longest without one
   - The 95th percentile between frames was 17.3 to 17.9 ms, the median 16.7 ms, which is the display's own rate.
   - The window's own work in a frame had a median of 0.15 ms, and of 4.2 to 4.6 ms once the base map's names were drawn in Japanese.
   - From the archive, the first frame came 127 to 377 ms after the program started, and the 30 tiles it needed were read in 115 ms.
-  - Not measured: the window over the opening view of such an archive, at zoom 10; A003's denser square; and the outlines of areas (R002), which the trials did not draw.
+  - Not measured: A003's denser square, and the outlines of areas (R002), which the trials did not draw.
   - Over archives of zooms 10 to 16 of the box around Tokyo's mainland, the 95th percentile around Tokyo Station was 18.4 and 18.6 ms over tylertoo 0.8.0's tiles, and 17.4 and 18.8 ms over tippecanoe's, on a machine with about three quarters of its CPU idle, two runs each, 2026-10-25.
-    - Not measured over 0.9.2's tiles.
+  - Over tylertoo 0.9.2's archive of Tokyo's mainland with the settings of [0012](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md) and [0013](../decisions/0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), the 95th percentile was 18.0 to 18.2 ms around Tokyo Station, three runs, and 17.7 and 18.1 ms over the opening view at zoom 10 while it moved and zoomed in to 12, two runs, 2026-12-27.
+    - The longest frame of a run took 0.2 to 0.5 seconds, which the 95th percentile does not show, since the trial reads and builds its tiles on the thread that draws; one run also held a frame of 1 second, most of it outside the trial's own work and unexplained.
   - Risk: a slower machine, the program's own work on top of the trial's, or the tiles of zooms 10 to 12, miss R008, noticed by the scale check.
-    - In tylertoo 0.9.2's archive of Tokyo's mainland those tiles run up to 505 KB compressed and 1.1 MB decompressed, where zoom 16's reach 96 KB and 218 KB, and where 0.8.0's, under a lower size limit, ran up to 315 KB and 550 KB (a read of every tile, 2026-12-27).
-    - A lower limit is then one option of the build away, for fewer features at zooms 10 to 13, and more tiles there that lose them whatever their age.
+    - In that archive those tiles run up to 1.7 MB compressed and 3.4 MB decompressed, where zoom 16's reach 124 KB and 258 KB (a read of every tile, 2026-12-27).
+    - Thinning harder is then one option of the build away, for fewer features at every zoom further out than 16, the oldest still kept first.
 - **A005**: The extract's header states the date of its data. Source: the Kanto extract's header carries `osmosis_replication_timestamp=2026-10-03T20:20:50Z` (`osmium fileinfo`, run 2026-10-04).
   - A file written by hand carries the same header once osmium 1.19.1 converts it to PBF with `--output-header` (run 2026-10-11), so a fixture can state a date as an extract does.
   - Risk: another extract lacks it, and the window says the data's date is unknown (R005), noticed by `osmium fileinfo` printing no replication timestamp.
@@ -131,15 +133,16 @@ A mapper looking at the window sees which features have gone longest without one
   - The [`ubuntu-24.04` runner image](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md), which CI's `ubuntu-latest` names, lists no Mesa, Vulkan driver, or software rasterizer among its packages (image 20261004.327.1, read 2026-10-14), so CI has to install one.
   - Risk: walkers' drawing does not come out in the image, noticed by the check of drawn features ending up done by hand.
   - Risk: the test cannot render on CI's runner, noticed by its failing in CI alone, which R009 then leaves to a developer's machine.
-- **A013**: tylertoo builds a prefecture's worth into an archive at zoom 10 to 16 within about five minutes, and zoom 16 holds every feature but areas narrower than about a step of a tile's grid. Source: the trial in [0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md), 12 to 13 seconds with tylertoo 0.9.2 for the 3,378,148 features the rules admit in Tokyo's mainland, whose zoom 16 lacked 12 areas of 0.0002 to 0.013 m², 2026-12-23.
-  - Such an area is lost from zoom 16 whole, which the build's report shows (R002).
+- **A013**: tylertoo builds a prefecture's worth into an archive at zoom 10 to 16 within about five minutes, and zoom 16 holds every feature but areas narrower than about a step of a tile's grid. Source: the trial in [0012](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md), about 8 seconds with tylertoo 0.9.2 for the 3,378,148 features the rules admit in Tokyo's mainland, whose zoom 16 lacked none, 2026-12-27.
+  - An area that is such a sliver all along is lost from zoom 16 whole, which the build's report shows (R002).
+    - Of hand-written areas with their corners on OSM's coordinates, squares of 1 cm were held at every place tried, and slivers slanting across the grid went missing at some (tylertoo 0.9.2, 2026-12-27).
   - Risk: zoom 16 lacks features a mapper would look for, noticed by the build command's report (R002) at the scale check; tylertoo's options are then looked at for one that keeps them.
 - **A014**: mise's `github` backend installs tylertoo from the binaries its release attaches, on CI's Linux runner and on macOS arm64. Source: 0.9.2 installed so on macOS arm64, 2026-12-23, and its release attaches binaries for `x86_64-unknown-linux-gnu` and `x86_64-unknown-linux-musl` as well (its release on GitHub, read 2026-12-23). Unverified on Linux, where nothing has installed it.
   - Risk: the end-to-end test cannot run in CI, noticed by the job failing at install.
 - **A015**: The feature under a point can be found from the tile under it, within a millisecond. Source: 0.36 to 0.44 ms at one point, in a trial program that read a zoom 14 archive of the 108,074 features in the 5 km square around Tokyo Station, 2026-10-15.
   - A tile holds each area cut at its edge, so the archive carries each area's whole size, which R004's rule ranks by.
   - Risk: selecting in a tile denser than those around Tokyo Station takes long enough to notice, noticed when selecting there.
-- **A016**: The command that builds the archive keeps to R008's time. Source: its parts as measured on an Apple M3 for Tokyo's mainland, 47 seconds for the command up to the 3,378,148 features written as GeoParquet, with another build running beside it, and 12 to 13 seconds for the tiles (A013), 2026-12-23.
+- **A016**: The command that builds the archive keeps to R008's time. Source: its parts as measured on an Apple M3 for Tokyo's mainland, 47 seconds for the command up to the 3,378,148 features written as GeoParquet, with another build running beside it, 2026-12-23, and about 8 seconds for the tiles (A013), 2026-12-27.
   - Not measured: reading zoom 16 back to compare it with what was written (R002), and the whole command in one run.
   - Risk: those parts take more than the 14 minutes or so left, noticed by the scale check.
 - **A017**: The municipalities' boundaries can be taken from the extract, merged into one area, and given to `osmium extract`, which then cuts what the municipalities cut one at a time hold. Source: runs on the Kanto extract of municipalities that share an edge, overlap, and lie apart, 2026-12-20 ([0007](../decisions/0007-boundaries-merged-before-the-cut.md)).
@@ -161,8 +164,10 @@ A mapper looking at the window sees which features have gone longest without one
 - [0007. The municipalities' boundaries are merged into one area before the cut](../decisions/0007-boundaries-merged-before-the-cut.md)
 - [0008. The features are built once into one archive of vector tiles for the whole area](../decisions/0008-one-archive-of-tiles-for-the-whole-area.md)
 - [0009. tylertoo builds the tiles](../decisions/0009-tylertoo-builds-the-tiles.md)
-- [0010. The archive holds zooms 10 to 16, and every feature at zoom 16](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)
-- [0011. Further out, the features longest without an edit are kept, and none is joined with another](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)
+- [0010. The archive holds zooms 10 to 16, and every feature at zoom 16](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md), superseded by 0012
+- [0011. Further out, the features longest without an edit are kept, and none is joined with another](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md), superseded by 0013
+- [0012. The archive holds zooms 10 to 16, and every feature at zoom 16, on a grid finer than OSM's coordinates](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md)
+- [0013. Further out, the features longest without an edit are kept, whatever a tile comes to weigh, and none is joined with another](../decisions/0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md)
 - The Rust toolchain, osmium-tool, and tylertoo at their latest releases rather than at fixed versions, because lychee and rumdl are declared that way, and CI installs the current release on each run, the weekly one included, so a release the checks fail on shows there.
   - Releases are followed as a rule, and the map preferably stays as it is to use, both preferences, so where a release changes how the map comes out, what the program asks of the tool is changed to keep it where that can be done.
 - One command that builds the archive and another that opens it, rather than one that does both, because an archive once built opens in under a second (A004) without cutting the extract again.
@@ -206,7 +211,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Each such feature is there once in every zoom 16 tile it reaches, with its type, id, version, and timestamp, and once among the features the program reads from the archive, its pieces joined by type and id.
   - Each line there has every vertex its object was written with, and each area's outline passes through every vertex of its own, to the nearest point of the tile's grid, but for a part of an area narrower than about a step of that grid.
   - A feature R002 says is not drawn is absent.
-  - Further out than zoom 16, each feature a tile holds is drawn from its own object alone, even in a tile that went over the size limit.
+  - Further out than zoom 16, each feature a tile holds is drawn from its own object alone.
   - Of two features that compete for a place further out, the one longer without an edit is kept, even where it is the smaller.
   - Every feature written but missing from zoom 16 is reported by the command that builds the archive, and no other is.
   - Check: an end-to-end test runs the command that builds the archive on a hand-written extract and three of its municipalities, reads the archive as the window would, without opening one, and compares what it holds with what the extract was written to hold, 0 standing for a version or a timestamp the extract left out.
@@ -221,10 +226,11 @@ A mapper looking at the window sees which features have gone longest without one
       - an administrative boundary with no other tag the rules admit, as a way and as a relation, a boundary way that is a road as well, and a boundary relation that is a park as well;
       - two lines of the same kind that touch end to end, long enough that joined they would reach more than a pixel past either at the zooms checked;
       - a tagged way with its two nodes at one position;
-      - an area of about 1 cm on a side;
+      - an area of about 1 cm on a side, which zoom 16 holds, and a sliver narrower than a step of the tile's grid;
       - and a node, a way, and a multipolygon relation written without a version or a timestamp.
-    - It also reads the command's report and compares it with the features written that zoom 16 lacks, among them the area of about 1 cm for as long as tylertoo drops it (0010), and fails where zoom 16 lacks none, since the report would then go unchecked.
-    - At every zoom further out than 16, it finds each feature the touching lines' tiles hold carrying one object's id and lying within a pixel of that zoom of that object; and it builds the extract again with a size limit small enough that a tile further out goes over it, confirms from the build's report that one did, and finds the same of each feature that tile holds.
+    - It also reads the command's report and compares it with the features written that zoom 16 lacks, among them the sliver for as long as tylertoo drops it (0012), and fails where zoom 16 lacks none, since the report would then go unchecked.
+    - Given a report from tylertoo that counts a feature merged and one left out for its tile's size, the command warns of each.
+    - At every zoom further out than 16, it finds each feature the touching lines' tiles hold carrying one object's id and lying within a pixel of that zoom of that object.
     - At a zoom where each of several areas side by side is too small to be drawn, it finds nothing drawn in their place.
 - **A change to the rules changes which features the same build of the program keeps** — verifies R011.
   - Check: the same test with a second set of rules, one added and one removed, compares the features that come out.
@@ -267,6 +273,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Over the opening view and around Tokyo Station, while the map is panned and zoomed, the interval between frames keeps within R008's.
   - The window states the date the extract's header gives.
   - R002 and the rules account for every tagged object that goes into the build and is not among the features the archive's zoom 16 tiles hold.
+  - The command that builds the archive warns of no feature merged with another or left out for its tile's size (R002).
   - The features the build reports missing from zoom 16 are counted by type and recorded by id (R002), and before the phase closes they are read, and either kept as a limit or met by looking at tylertoo's options for one that keeps them (A013).
   - Check: on a developer's machine, with the window at R008's size, and with the machine and the number of features recorded.
     - `osmium fileinfo -e` on the Kanto extract prints `version+timestamp` for all objects and a replication timestamp.

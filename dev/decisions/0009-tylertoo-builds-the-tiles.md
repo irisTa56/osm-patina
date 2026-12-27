@@ -41,6 +41,6 @@ Of the tools found that build vector tiles in Rust, it is the one that takes the
   - Both on an Apple M3, over a box around Tokyo's mainland out of Geofabrik's Kanto extract of 2026-10-03, as `osmium export` wrote it with no config and no scope rules, about 9.7 million features.
 - tippecanoe's options for small shapes: `-pt` and `-d16`, over hand-written squares and short lines near Tokyo Station, 2026-10-25.
 - tylertoo's releases and what 0.9.0 changed: its [CHANGELOG](https://github.com/geoparquet-io/tylertoo/blob/v0.9.2/CHANGELOG.md), 2026-12-23.
-- What 0.9.2 does with the features the scope rules admit: the trial in [0011](0011-the-oldest-kept-further-out-and-none-joined.md), 2026-12-23.
+- What 0.9.2 does with the features the scope rules admit: the trial in [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), 2026-12-27.
 - The other tools in Rust: [`freestiler`](https://github.com/walkerke/freestiler/), used from R or Python, and [`elivagar`](https://github.com/folknor/elivagar), which builds a base map's layers from PBF, 2026-10-15.
 - A Rust crate that writes what tylertoo reads: [phase 01's A018](../plan/phase-01-local-map.md#assumptions--risks), 2026-12-21.

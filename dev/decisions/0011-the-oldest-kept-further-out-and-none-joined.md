@@ -1,6 +1,6 @@
 # 0011. Further out, the features longest without an edit are kept, and none is joined with another
 
-- Status: Proposed
+- Status: Superseded by [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md)
 - Date: 2026-12-27
 
 ## Context
