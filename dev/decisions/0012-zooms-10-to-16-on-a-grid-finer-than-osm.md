@@ -29,7 +29,7 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
 
 - **The grid of 4,096 steps tylertoo uses unless told otherwise**: the trial's archive was a fifth smaller, but a step is about 12 cm at Tokyo's latitude, zoom 16 lacked 12 of about 3.4 million features, and more areas lost a narrow part.
   - The build took no longer with the finer grid, and the trial program's frame interval hardly differed.
-- **Zoom 14 as the closest, with every feature there**: the whole of a 5 km view would show every feature at once, and the trial's archive was a quarter smaller, but thinning suits a map that is zoomed in on for the smaller features.
+- **Zoom 14 as the closest, with every feature there**: the whole of a 5 km view would show every feature at once, and the trial's archive was a quarter smaller, but what that view would gain is more of the newest features than of the oldest: thinned as [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md) decides, zoom 14 already kept about 61% of the quarter longest without an edit, and 18% of the quarter edited last.
   - The grid's steps would be about 3 cm, coarser than OSM's coordinates, and the largest tile was about four times the size at zoom 14 and nearly twice at zoom 10.
 - **A furthest zoom closer than 10, such as 12**: the archive would build faster and smaller, and its opening view would be lighter, but a prefecture's worth would no longer nearly fit one view.
 - **A closest zoom closer than 16**: each zoom added halves how narrow a sliver can go missing, but adds about three times as many tiles, for slivers already under a centimetre wide.
