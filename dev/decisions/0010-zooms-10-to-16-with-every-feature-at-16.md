@@ -1,6 +1,6 @@
 # 0010. The archive holds zooms 10 to 16, and every feature at zoom 16
 
-- Status: Proposed
+- Status: Superseded by [0012](0012-zooms-10-to-16-on-a-grid-finer-than-osm.md)
 - Date: 2026-12-27
 
 ## Context
