@@ -97,7 +97,7 @@ A mapper looking at the window sees which features have gone longest without one
   - The window's own work in a frame had a median of 0.15 ms, and of 4.2 to 4.6 ms once the base map's names were drawn in Japanese.
   - From the archive, the first frame came 127 to 377 ms after the program started, and the 30 tiles it needed were read in 115 ms.
   - Not measured: the window over the opening view of such an archive, at zoom 10; A003's denser square; and the outlines of areas (R002), which the trials did not draw.
-  - Over archives of zooms 10 to 16 of the box around Tokyo's mainland, the 95th percentile around Tokyo Station was 18.4 and 18.6 ms over tylertoo 0.8.0's tiles, and 17.4 and 18.8 ms over tippecanoe's, on a machine with about three quarters of its CPU idle, 2026-10-25 ([0008](../decisions/0008-one-archive-of-tiles-for-the-whole-area.md)).
+  - Over archives of zooms 10 to 16 of the box around Tokyo's mainland, the 95th percentile around Tokyo Station was 18.4 and 18.6 ms over tylertoo 0.8.0's tiles, and 17.4 and 18.8 ms over tippecanoe's, on a machine with about three quarters of its CPU idle, two runs each, 2026-10-25.
     - Not measured over 0.9.2's tiles.
   - Risk: a slower machine, the program's own work on top of the trial's, or the tiles of zooms 10 to 12, miss R008, noticed by the scale check.
     - In tylertoo 0.9.2's archive of Tokyo's mainland those tiles run up to 505 KB compressed and 1.1 MB decompressed, where zoom 16's reach 96 KB and 218 KB, and where 0.8.0's, under a lower size limit, ran up to 315 KB and 550 KB (a read of every tile, 2026-12-27).
@@ -134,7 +134,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Risk: zoom 16 lacks features a mapper would look for, noticed by the build command's report (R002) at the scale check; tylertoo's options are then looked at for one that keeps them.
 - **A014**: mise's `github` backend installs tylertoo from the binaries its release attaches, on CI's Linux runner and on macOS arm64. Source: 0.9.2 installed so on macOS arm64, 2026-12-23, and its release attaches binaries for `x86_64-unknown-linux-gnu` and `x86_64-unknown-linux-musl` as well (its release on GitHub, read 2026-12-23). Unverified on Linux, where nothing has installed it.
   - Risk: the end-to-end test cannot run in CI, noticed by the job failing at install.
-- **A015**: The feature under a point can be found from the tile under it, within a millisecond. Source: 0.36 to 0.44 ms at one point in the trial in [0008](../decisions/0008-one-archive-of-tiles-for-the-whole-area.md), over the archive of the 5 km square, 2026-10-15.
+- **A015**: The feature under a point can be found from the tile under it, within a millisecond. Source: 0.36 to 0.44 ms at one point, in a trial program that read a zoom 14 archive of the 108,074 features in the 5 km square around Tokyo Station, 2026-10-15.
   - A tile holds each area cut at its edge, so the archive carries each area's whole size, which R004's rule ranks by.
   - Risk: selecting in a tile denser than those around Tokyo Station takes long enough to notice, noticed when selecting there.
 - **A016**: The command that builds the archive keeps to R008's time. Source: its parts as measured on an Apple M3 for Tokyo's mainland, 47 seconds for the command up to the 3,378,148 features written as GeoParquet, with another build running beside it, and 12 to 13 seconds for the tiles (A013), 2026-12-23.
@@ -162,7 +162,7 @@ A mapper looking at the window sees which features have gone longest without one
 - [0010. The archive holds zooms 10 to 16, and every feature at zoom 16](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)
 - [0011. Further out, the features longest without an edit are kept, and none is joined with another](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)
 - The Rust toolchain, osmium-tool, and tylertoo at their latest releases rather than at fixed versions, because lychee and rumdl are declared that way, and CI installs the current release on each run, the weekly one included, so a release the checks fail on shows there.
-  - Where a release changes how the map comes out, the program changes what it asks of the tool so that the map stays as these decisions have it, by a preference for following releases and for a map that does not change with them.
+  - Releases are followed as a rule, and the map preferably stays as it is to use, both preferences, so where a release changes how the map comes out, what the program asks of the tool is changed to keep it where that can be done.
 - One command that builds the archive and another that opens it, rather than one that does both, because an archive once built opens in under a second (A004) without cutting the extract again.
 - Municipalities, by name or by the id of their boundary relation, rather than a centre point and a size, because the map is meant to grow by the municipalities added, up to about a prefecture.
 - The municipalities listed in a file the developer keeps outside the repository, rather than given as arguments each time, written into the archive, or kept by the program, because adding or removing one is then a line of that file, and the program keeps no state.

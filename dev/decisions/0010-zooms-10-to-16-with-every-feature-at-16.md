@@ -13,19 +13,19 @@ The map holds up to about a prefecture, and a mapper looks at about 5 km in one 
 Each zoom an archive holds adds to its size and the time it takes to build, and the tiles of the further zooms cover more ground, so they cannot hold every feature.
 
 - At zoom 10 a window of 1,280 points spans about 160 km at Tokyo's latitude, so a prefecture's worth nearly fits one view.
-- tylertoo 0.9.2 built zooms 10 to 16 of the 3,378,148 features the scope rules admit in Tokyo's mainland on an Apple M3 (2026-12-23).
+- tylertoo 0.9.2 built zooms 10 to 16 of the 3,378,148 features the scope rules admit in Tokyo's mainland on an Apple M3, thinning those further out as [0011](0011-the-oldest-kept-further-out-and-none-joined.md) decides (2026-12-23).
   - Tiles went over its size limit at zooms 10 to 12, and at none closer.
   - Zoom 16 lacked 12 areas, of 0.0002 to 0.013 m², too small for the grid of 4,096 units a tile's coordinates are written on.
   - With a grid of 65,536 units (`--extent`), zoom 16 lacked none, in an archive of 263 MB against 209 MB, whose zooms 10 to 12 held 7% to 16% fewer features, one run.
 - In tylertoo 0.8.0's archive of a box around Tokyo's mainland, zoom 16 took 21,990 tiles and zoom 15 6,922 (`tylertoo stats`, 2026-10-25).
 - A pixel of a 256-pixel tile at zoom 16 spans about 1.9 m at Tokyo's latitude.
-- walkers draws a view closer than the archive's closest zoom by enlarging that zoom's tiles, which a trial did with zoom 14's ([0004](0004-map-drawn-in-rust-in-a-native-window.md)), and lets the map zoom in to 26 (`src/zoom.rs` of 0.65.0, read 2026-12-27).
+- walkers lets the map zoom in to 26 (`src/zoom.rs` of 0.65.0, read 2026-12-27), and the program can hand it a piece of a further zoom's tile for a closer view, as a trial program did with an archive whose closest zoom was 14 (2026-10-15).
 
 ## Decision
 
 The archive holds zooms 10 to 16, by a preference for seeing the whole area in one view, and on the judgment, not checked against any source, that a mapper seldom looks for old features further out than that.
 Zoom 16 holds every feature, with no line or area simplified, but for an area too small for the tile's grid, which is then missing there whole.
-Closer views enlarge zoom 16's tiles.
+For closer views, the program enlarges pieces of zoom 16's tiles.
 
 ## Rejected alternatives
 

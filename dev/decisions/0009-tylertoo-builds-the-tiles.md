@@ -23,7 +23,7 @@ The program reads osmium-tool's export and keeps those features before the tiles
     - Its zoom 16 lacked 50 areas and 8 lines.
   - tylertoo 0.8.0 took 243 seconds (2026-10-25).
     - Its zoom 16 lacked 15 areas, of 0.0002 to 0.02 m².
-- tylertoo 0.9.2 built the 3,378,148 features the scope rules admit in Tokyo's mainland, each closed way once, in 12 to 13 seconds, three runs, and its zoom 16 lacked 12 areas, of 0.0002 to 0.013 m² (2026-12-23).
+- tylertoo 0.9.2 built the 3,378,148 features the scope rules admit in Tokyo's mainland, each closed way once, in 12 to 13 seconds, three runs, thinning those further out as [0011](0011-the-oldest-kept-further-out-and-none-joined.md) decides, and its zoom 16 lacked 12 areas, of 0.0002 to 0.013 m² (2026-12-23).
 - 0.9.0 changed what tylertoo does by default, among other things to merge the features of a tile over its size limit and to thin points alone (its CHANGELOG), and 0.9.2 has options that turn these back (`tylertoo tiles --help`, read 2026-12-23).
 - A Rust crate writes GeoParquet that tylertoo 0.9.2 reads ([phase 01's A018](../plan/phase-01-local-map.md#assumptions--risks)).
 
