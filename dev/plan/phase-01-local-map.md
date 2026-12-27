@@ -102,7 +102,7 @@ A mapper looking at the window sees which features have gone longest without one
   - Not measured: A003's denser square, and the outlines of areas (R002), which the trials did not draw.
   - Over archives of zooms 10 to 16 of the box around Tokyo's mainland, the 95th percentile around Tokyo Station was 18.4 and 18.6 ms over tylertoo 0.8.0's tiles, and 17.4 and 18.8 ms over tippecanoe's, on a machine with about three quarters of its CPU idle, two runs each, 2026-10-25.
   - Over tylertoo 0.9.2's archive of Tokyo's mainland with the settings of [0012](../decisions/0012-zooms-10-to-16-on-a-grid-finer-than-osm.md) and [0013](../decisions/0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), the 95th percentile was 18.0 to 18.2 ms around Tokyo Station, three runs, and 17.7 and 18.1 ms over the opening view at zoom 10 while it moved and zoomed in to 12, two runs, 2026-12-27.
-    - The longest frame of a run took 0.2 to 1 second, which the 95th percentile does not show; the trial reads and builds its tiles on the thread that draws.
+    - The longest frame of a run took 0.2 to 0.5 seconds, which the 95th percentile does not show, since the trial reads and builds its tiles on the thread that draws; one run also held a frame of 1 second, most of it outside the trial's own work and unexplained.
   - Risk: a slower machine, the program's own work on top of the trial's, or the tiles of zooms 10 to 12, miss R008, noticed by the scale check.
     - In that archive those tiles run up to 1.7 MB compressed and 3.4 MB decompressed, where zoom 16's reach 124 KB and 258 KB (a read of every tile, 2026-12-27).
     - Thinning harder is then one option of the build away, for fewer features at every zoom further out than 16, the oldest still kept first.
@@ -271,11 +271,13 @@ A mapper looking at the window sees which features have gone longest without one
   - Over the opening view and around Tokyo Station, while the map is panned and zoomed, the interval between frames keeps within R008's.
   - The window states the date the extract's header gives.
   - R002 and the rules account for every tagged object that goes into the build and is not among the features the archive's zoom 16 tiles hold.
+  - No feature is merged with another, or left out for its tile's size, at any zoom.
   - The features the build reports missing from zoom 16 are counted by type and recorded by id (R002), and before the phase closes they are read, and either kept as a limit or met by looking at tylertoo's options for one that keeps them (A013).
   - Check: on a developer's machine, with the window at R008's size, and with the machine and the number of features recorded.
     - `osmium fileinfo -e` on the Kanto extract prints `version+timestamp` for all objects and a replication timestamp.
     - Compare the date in the window with that replication timestamp.
     - Time the command that builds the archive, and the other until the features of its opening view show, and record the interval between frames while the program itself pans and zooms the map without a pause, once over the opening view and once around Tokyo Station, as A004's trial did, since egui draws no frame while nothing moves and a pause by hand would count as a long one.
+    - Read in tylertoo's report of the build how many features it merged, and how many it left out for a tile's size.
     - Count the tagged objects that go into the build and the features the archive's zoom 16 tiles hold, and record what accounts for the difference.
 - **Building and opening a map leaves nothing in the repository that tells where a developer works** — verifies R007.
   - The working tree is clean after the stand-in area's archive has been built and opened.

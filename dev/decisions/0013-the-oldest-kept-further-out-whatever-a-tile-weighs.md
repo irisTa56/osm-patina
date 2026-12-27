@@ -28,18 +28,22 @@ Lines are not joined, and areas are not merged or stood for by another shape.
 
 ## Rejected alternatives
 
-- **The limit on a tile's size tylertoo sets unless told otherwise**: the largest tile of the trial was a third the size, but at zoom 10 about half of the features chosen by age were then dropped whatever their age, and the densest part of the map showed as a paler rectangle, as if it held fewer old features than the places around it.
+- **The limit on a tile's size tylertoo sets unless told otherwise**: a tile over it has features merged unless tylertoo is told to drop them instead, and one shape would then stand for several.
+  - Told to drop them, the largest tile of the trial was a third the size, but at zoom 10 about half of the features chosen by age went whatever their age, and the densest part of the map showed as a paler rectangle, as if it held fewer old features than the places around it.
   - The trial program drew the opening view no more smoothly with it.
-- **That limit, with the features thinned harder so that no tile meets it**: the tiles are lighter, but the largest came to 97% of the limit, so a denser area would meet it again, and at zoom 14, where a 5 km view sits, the oldest quarter fell from about 60% to 50%.
+- **That limit, dropping features, with the thinning made harder so that no tile meets it**: the tiles are lighter, but the largest came to 97% of the limit, so a denser area would meet it again, and at zoom 14, where a 5 km view sits, the oldest quarter fell from about 60% to 50%.
 - **Keeping the largest of the features that compete**, as tylertoo does when given nothing to rank them by: the map zoomed out would keep its roads and larger areas, but an older feature could be hidden there behind a newer, larger one, which is what the map is for showing.
 - **Thinning sparse and dense places alike**: a sparse place would lose features it has few of, where thinning dense places first takes them from where many remain.
-- **The thinning tylertoo has by default since 0.9.0**, which thins points alone toward a count, has no areas compete, and draws a small square in place of areas too small to show: nearly every line and area would show at zoom 14, where a 5 km view sits, but fewer than half as many points, and at zoom 13 the oldest quarter was kept no more often than the newest.
+- **The thinning tylertoo has by default since 0.9.0**, which thins points alone toward a count, has no areas compete, and draws a small square in place of areas too small to show: it would show more of the oldest, about 90% of the oldest quarter at zoom 13 where the thinning decided on shows about 40%, but slightly more still of the newest, so the old would not stand out by what is kept.
+  - Its squares stand for several areas each, it kept fewer than half as many points at zoom 14, and its largest tiles at zooms 10 to 12 were about three to five times the size.
 
 ## Consequences
 
 - **Dependencies added**: none.
 - **Risks**:
-  - A tile's size is bounded by nothing, so an area denser than Tokyo's mainland, or a slower machine, could make the further zooms slow to read or draw, which the scale check shows; thinning harder makes them lighter and still keeps the oldest first.
+  - A tile's size is bounded by nothing, so the further zooms could be slow to read or draw on a slower machine, which the scale check shows for the machine it runs on, or over an area denser than Tokyo's mainland, which shows only once such a map is opened.
+    - Thinning harder makes the tiles lighter and still keeps the oldest first.
+  - A release of tylertoo could limit a tile's size in some other way, and features would again go whatever their age, or be merged; the scale check looks for either in tylertoo's own report of the build.
   - At zoom 10 nearly every area and most lines are too small to be drawn, and most areas still are at zoom 12, so a place whose old features are all small, such as houses, shows none of them until about zoom 13.
   - At zoom 14 only about a third of the features show, so the rest are seen only once the map is zoomed in.
   - What is thinned can keep a small old feature in place of a road or a larger area, and an old feature can still be missing while a newer one elsewhere stays.
@@ -48,9 +52,9 @@ Lines are not joined, and areas are not merged or stood for by another shape.
 
 - The settings decided on, and the two with a limit: tylertoo 0.9.2, on an Apple M3, 2026-12-27.
   - Input: the 3,378,148 features the scope rules admit in the municipalities of Tokyo's mainland, out of Geofabrik's Kanto extract of 2026-10-03, with the age of the last edit as a column.
-  - Settings decided on: `--min-zoom 10 --max-zoom 16 --sort-key <age> --no-coalesce-lines --max-zoom-simplify-factor 0 --no-collapse --polygon-thinning 1 --drop-lines --drop-polygons --drop-rate 1.65 --max-tile-size 0 --max-compressed-tile-size 0`, compared with the limit on the default grid, and the same features chosen with the grid of [0012](0012-zooms-10-to-16-on-a-grid-finer-than-osm.md).
-  - With the limit: `--size-valve drop` in place of the last two, and again with `--drop-rate 2.0`.
-- The thinning tylertoo has by default: the same input with `--min-zoom 10 --max-zoom 16 --sort-key <age> --no-coalesce-lines --size-valve drop` alone, 2026-12-23.
+  - Settings decided on: `--min-zoom 10 --max-zoom 16 --sort-key <age> --no-coalesce-lines --max-zoom-simplify-factor 0 --no-collapse --polygon-thinning 1 --drop-lines --drop-polygons --drop-rate 1.65 --max-tile-size 0 --max-compressed-tile-size 0 --size-valve drop`, the last of which changes nothing while no limit is set, compared with the limit on the default grid, and the same features chosen with the grid of [0012](0012-zooms-10-to-16-on-a-grid-finer-than-osm.md).
+  - With the limit: the same without the two `0`s, and again with `--drop-rate 2.0`.
+- The thinning tylertoo has by default: the settings decided on without `--no-collapse --polygon-thinning 1 --drop-lines --drop-polygons --drop-rate 1.65`, on the grid of [0012](0012-zooms-10-to-16-on-a-grid-finer-than-osm.md), 2026-12-27.
 - Drawing with the limit and without: the trial program of [0008](0008-one-archive-of-tiles-for-the-whole-area.md), over the whole of Tokyo's mainland at zoom 10 to 12, 2026-12-27.
 - tylertoo's defaults: its [CHANGELOG](https://github.com/geoparquet-io/tylertoo/blob/v0.9.2/CHANGELOG.md) and `tylertoo tiles --help` of 0.9.2, 2026-12-23, and [its documentation](https://github.com/geoparquet-io/tylertoo/blob/a49932ba3fbce1233db2f0bee38d9b6bdca9aae8/docs/OVERVIEW_TUNING.md) on ranking, 2026-10-25.
 - Lines and areas too small to be drawn: `--line-visibility` and `--polygon-visibility` in `tylertoo tiles --help` of 0.9.2, left at their defaults, and the sizes of the features in the input above, 2026-12-27.

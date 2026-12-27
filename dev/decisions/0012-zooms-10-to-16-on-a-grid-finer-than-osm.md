@@ -40,6 +40,7 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
 - **Limit accepted**: at zoom 16 an area, or a part of one, narrower than about a step of the grid can go missing, since its sides can fall on the same points of the grid.
   - An area that is such a sliver all along is then missing whole, which the build reports by its id; the trial lost none.
   - A part, such as a thin spike, goes unreported, since the area itself is there; in the trial one area was drawn more than a pixel short of a point it was written with.
+- **Cost accepted**: walkers' own reader of vector tiles takes only a grid of 4,096, so the features cannot be handed to it, and the program goes on reading the tiles itself ([0004](0004-map-drawn-in-rust-in-a-native-window.md)).
 - **Risks**:
   - A denser area, or one with finer features, can lose more at zoom 16 than the trial did, of which the build's report shows only the features missing whole.
   - The opening view at zoom 10, whose tiles are the largest, kept to the frame interval of the plan's R008 in a trial program on an Apple M3, but a slower machine, or the program's own work on top, could miss it, which the scale check shows.
@@ -48,6 +49,7 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
 
 - The two grids and the closest zooms compared: tylertoo 0.9.2 with the settings and the input of the trial in [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), with `--extent 65536`, with the default 4,096, and with `--extent 65536 --max-zoom 15`, on an Apple M3, 2026-12-27.
 - Drawing: the trial program of [0008](0008-one-archive-of-tiles-for-the-whole-area.md) over those archives, around Tokyo Station at zoom 13.6 to 17 with each grid, and over the whole of Tokyo's mainland at zoom 10 to 12 with the finer one, 2026-12-27.
+- The grid walkers reads: `ONLY_SUPPORTED_EXTENT` in `src/mvt.rs` of walkers 0.61.0, 2026-12-27.
 - OSM's coordinates: [the wiki on a node's coordinate precision](https://wiki.openstreetmap.org/wiki/Node#Coordinate_precision), 2026-12-27.
 - Tiles for each zoom added: `tylertoo stats` on zooms 15 and 16 of the archive tylertoo 0.8.0 built for [0009](0009-tylertoo-builds-the-tiles.md), 2026-10-25.
 - What fits one view, and the grid's steps on the ground: a window of 1,280 points, and the ground a zoom covers at Tokyo's latitude, computed.
