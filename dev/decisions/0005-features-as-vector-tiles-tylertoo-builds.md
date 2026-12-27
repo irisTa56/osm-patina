@@ -15,7 +15,7 @@ In 0004's trial, the program built that layer in memory from the GeoJSON.
 - The program reads osmium-tool's export and keeps the features the rules admit before the tiles are built ([phase 01's Dependencies](../plan/phase-01-local-map.md#dependencies)), so it writes them in whatever form the tool that builds the tiles reads.
 - Two tools build such tiles into one PMTiles archive:
   - [tippecanoe](https://github.com/felt/tippecanoe) reads GeoJSON, and has written PMTiles since 2.17 (its [CHANGELOG](https://github.com/felt/tippecanoe/blob/main/CHANGELOG.md), read 2026-10-25).
-  - [tylertoo](https://github.com/geoparquet-io/tylertoo) reads GeoParquet alone and builds with a Rust engine, which its README claims 8.6 to 21.3 times faster than tippecanoe on its benchmarks; its first release, 0.1.0, came out on 2026-02-24, 0.8.0 on 2026-10-06, and 0.9.2, its latest, on 2026-11-27 (its [CHANGELOG](https://github.com/geoparquet-io/tylertoo/blob/main/CHANGELOG.md), read 2026-12-23).
+  - [tylertoo](https://github.com/geoparquet-io/tylertoo) reads GeoParquet alone and builds with a Rust engine, which its README for 0.9.2 claims 43 times faster than tippecanoe on its benchmarks (read 2026-12-27); its first release, 0.1.0, came out on 2026-02-24, 0.8.0 on 2026-10-06, and 0.9.2, its latest, on 2026-11-27 (its [CHANGELOG](https://github.com/geoparquet-io/tylertoo/blob/main/CHANGELOG.md), read 2026-12-23).
     - `cargo install` builds it, with `protoc`, and each release attaches built binaries for Linux, macOS, and Windows (its CHANGELOG, 0.7.0 and 0.7.1).
 - Of the other tools found that build vector tiles in Rust, none takes this phase's features as they are (read 2026-10-15):
   - [`freestiler`](https://github.com/walkerke/freestiler/) has its engine in Rust but is used as an R or Python package.
@@ -60,7 +60,9 @@ In 0004's trial, the program built that layer in memory from the GeoJSON.
   - Given only the options below that keep features apart, 0.9.2 took 21 to 40 seconds, and no longer preferred the oldest at zoom 13: it kept 58.7% of the quarter of the features longest without an edit and 59.4% of the quarter edited last, where 0.8.0 kept 37.4% and 3.0%.
     - It showed more of both at zoom 14, 92.5% and 97.6%, where 0.8.0 kept 63.5% and 15.1%, and 78 of its tiles went over the size limit.
   - Given options for 0.8.0's thinning as well, it took 12 to 13 seconds into 209 MB, at a peak of 1.2 GB of memory, and kept 41.7% and 5.2% at zoom 13, and 60.9% and 17.8% at zoom 14.
-    - 10 of its tiles went over the limit, all at zooms 10 to 12, and none was left over it.
+    - Under its higher size limit it held 41% to 72% more features at zooms 10 to 12 than 0.8.0 did and 15% more at zoom 13, and as many at zoom 14.
+    - 10 of its tiles went over that limit, all at zooms 10 to 12, and none was left over it; the largest came to 505 KB compressed and 1.1 MB before compression, where 0.8.0's came to 315 KB and 550 KB.
+    - With the rate left at 0.9's 2.5, it held fewer than half as many features at zoom 14, 538,948 against 1,235,185.
   - In a tile over the limit it keeps the features of most coordinates, as 0.8.0 does, and points by their place in the input (`select_kept_members` in its `tylertoo-core`'s `src/overview/export/valve.rs`, read 2026-12-23).
   - With a tile of 65,536 units rather than 4,096 as well (`--extent`, which 0.8.0 has not), zoom 16 held every feature, in an archive of 263 MB that held 7% to 16% fewer features at zooms 10 to 12, one run.
 - [`osmium extract`](https://docs.osmcode.org/osmium/latest/osmium-extract.html) cuts by polygons given in an OSM file, merging several (multi)polygons into one area as long as they do not overlap (read 2026-10-24), which distinct municipalities' boundaries do not, though a city and one of its own wards do.
@@ -84,12 +86,12 @@ The archive holds zooms 10 to 16; at zoom 10 a window of 1,280 points spans abou
 Zoom 16 is the closest zoom it holds, the closest the trials over the box around Tokyo's mainland built: no tile there went over the size limit in either tool's build, where tiles at zooms 10 to 14 did; none at zoom 15 did either, so 15 might serve as the closest as well, which no build has tried.
 A closer zoom would hold the same features in about three times as many tiles for each zoom, as zoom 16 held of zoom 15's (21,990 against 6,922), where the window draws closer views by enlarging zoom 16's tiles, as 0004's trial did with zoom 14's; none was tried.
 Zoom 16 holds every feature, with no simplification there, but for any too small for a tile's grid to encode, which the report below shows; a closed way written once as such an area is then missing there whole.
-Further out, tylertoo thins the features in these ways among others, which 0.8.0 does by default and 0.9.2 does given options for them:
+Further out, tylertoo thins the features in these ways among others, as 0.8.0 did by default but for its size limit, and as 0.9.2 does given options for them:
 
 - it keeps one feature in each cell of a grid sized by the zoom, for points, lines, and areas apart;
 - it drops a line or an area whose bounding box is under about half a pixel of a 256-pixel tile across at that zoom;
-- it keeps fewer features for each zoom out, protecting sparse places, so dense places thin first;
-- and it drops features from a tile over its size limit, until the tile is within it in 0.9.2, and once in 0.8.0, so that a tile could stay over.
+- it keeps fewer features for each zoom out, by a rate of 1.65, protecting sparse places, so dense places thin first;
+- and it drops features from a tile over its size limit, which in 0.9.2 is 500 KB compressed and 2 MB before compression, until the tile is within it.
 
 The program follows tylertoo's releases, and where one changes its defaults, gives it the options that keep the map as this record describes it, a preference for current releases and for a map that does not change with them.
 
@@ -108,7 +110,7 @@ Adding municipalities builds the archive again over all of them, rather than bui
 - **Thinning sparse and dense places alike**, as tippecanoe's `--drop-fraction-as-needed` or tylertoo's `--drop-gamma 1` does: a sparse place would lose features it has few of, where thinning dense places first takes them from where many remain.
 - **Keeping the largest of the features that compete, tylertoo's default**: the map zoomed out would keep its roads and larger areas, but an older feature could be hidden there behind a newer, larger one, which is what the map is for showing.
 - **Every feature kept at zoom 16**: a mapper zoomed in would never miss one, and tylertoo 0.9.2's finer grid did keep every one in the trial above, but the archive was a quarter larger and held fewer features at zooms 10 to 12, for areas of 0.02 m² or less, under a pixel at zoom 16, where a pixel of a 256-pixel tile spans about 1.9 m at Tokyo's latitude, though walkers 0.63.0 lets the map zoom in to 26 (`src/zoom.rs`); the report names each such feature instead.
-- **0.9's own thinning further out**: at zoom 14, where a 5 km view sits, nearly every feature would show, but the oldest would no longer stand out at zoom 13, a small square could stand for areas beside the one it is coloured by, and more tiles would sit at the size limit, where the window has little to spare within the plan's R008.
+- **0.9's own thinning further out**, but for its size limit, which is kept: at zoom 14, where a 5 km view sits, nearly every feature would show, but the oldest would no longer stand out at zoom 13, a small square could stand for areas beside the one it is coloured by, and more tiles would sit at the size limit, where the window has little to spare within the plan's R008.
 - **Building the tiles with tippecanoe**: it reads the GeoJSON osmium-tool writes, so nothing would write GeoParquet, but it built the box around Tokyo's mainland in 608 to 612 seconds against tylertoo's 243, and its zoom 16 lacked 50 areas and 8 lines where tylertoo's lacked 15 areas; tippecanoe's `-pt` and `-d16` kept the small squares and short lines of the trials near Tokyo Station, short of ways at one position, but neither was run on the box.
 - **Building each municipality's archive alone and joining them**, with tippecanoe's `tile-join`, since tylertoo's `merge` joins only archives that hold disjoint tiles (`tylertoo merge --help`, 0.8.0, read 2026-10-25): adding a municipality would build only that one, but a feature crossing a boundary is in both cuts, so each feature would need a rule for which municipality owns it; the thinning further out would differ on either side of a boundary; and a newer extract rebuilds every municipality anyway to bring the dates up.
 - **A rectangle of up to 5 km around a chosen point, built and opened one at a time**: each build is quick, but the map holds one rectangle, and growing it brings back the overlap of the previous alternative.
@@ -126,5 +128,5 @@ Adding municipalities builds the archive again over all of them, rather than bui
   - How the map looks further out with the oldest preferred has not been seen: it can keep a small old feature in place of a road or a larger area, and wherever a zoom is thinned, an old feature can still be missing while a newer one elsewhere stays.
   - Every municipality added or every newer extract builds the whole archive again, for a prefecture's worth about a minute before reading zoom 16 back to compare it with what was written ([phase 01's A016](../plan/phase-01-local-map.md#assumptions--risks)).
   - A denser area, or one with finer features, can lose more at zoom 16 than the trials did, which the report shows.
-  - The opening view at zoom 10 has not been drawn in a window, where tylertoo's tiles hold nearly three times the bytes tippecanoe's did, so whether it opens and moves within the plan's R008 is unknown, as is how full it looks.
+  - The opening view at zoom 10 has not been drawn in a window, where 0.8.0's tiles held nearly three times the bytes tippecanoe's did, and 0.9.2's hold 1.9 MB where 0.8.0's held 1.3 MB on the same input, so whether it opens and moves within the plan's R008 is unknown, as is how full it looks.
   - An archive is as old as the extract it was built from, which the window shows by the data's date.
