@@ -25,7 +25,9 @@ A mapper looking at the window sees which features have gone longest without one
   - tylertoo drops at zoom 16 an area too small for a tile's grid to encode (A013); which options to build with is left to building.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
   - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it, but for a part of an area that has no width, such as a spike that runs out and back along one line, which tylertoo removes ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
-  - Further out than zoom 16, the features are thinned, those longest without an edit kept first ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)), so one can be missing there until the map is zoomed in.
+  - Further out than zoom 16, a feature can be missing until the map is zoomed in ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)).
+    - A line or an area under about half a pixel across there is not drawn, however old it is.
+    - The others are thinned, those longest without an edit kept first, but in a tile over the size limit, which loses features whatever their age.
   - A feature drawn further out is never joined with another, so what is drawn there is selected and coloured as the one object it was built from.
   - Further out than the furthest zoom the archive holds, zoom 10, no feature is drawn, and the window says that zooming in shows them.
   - A feature is built from a tagged node, a tagged way, or a relation of type multipolygon or boundary.
@@ -101,7 +103,7 @@ A mapper looking at the window sees which features have gone longest without one
     - Not measured over 0.9.2's tiles.
   - Risk: a slower machine, the program's own work on top of the trial's, or the tiles of zooms 10 to 12, miss R008, noticed by the scale check.
     - In tylertoo 0.9.2's archive of Tokyo's mainland those tiles run up to 505 KB compressed and 1.1 MB decompressed, where zoom 16's reach 96 KB and 218 KB, and where 0.8.0's, under a lower size limit, ran up to 315 KB and 550 KB (a read of every tile, 2026-12-27).
-    - A lower limit is then one option of the build away, for fewer features at zooms 10 to 13.
+    - A lower limit is then one option of the build away, for fewer features at zooms 10 to 13, and more tiles there that lose them whatever their age.
 - **A005**: The extract's header states the date of its data. Source: the Kanto extract's header carries `osmosis_replication_timestamp=2026-10-03T20:20:50Z` (`osmium fileinfo`, run 2026-10-04).
   - A file written by hand carries the same header once osmium 1.19.1 converts it to PBF with `--output-header` (run 2026-10-11), so a fixture can state a date as an extract does.
   - Risk: another extract lacks it, and the window says the data's date is unknown (R005), noticed by `osmium fileinfo` printing no replication timestamp.
@@ -222,6 +224,7 @@ A mapper looking at the window sees which features have gone longest without one
       - and a node, a way, and a multipolygon relation written without a version or a timestamp.
     - It also reads the command's report and compares it with the features written that zoom 16 lacks, among them the area of about 1 cm for as long as tylertoo drops it (0010), and fails where zoom 16 lacks none, since the report would then go unchecked.
     - At every zoom further out than 16, it finds each feature the touching lines' tiles hold carrying one object's id and lying within a pixel of that zoom of that object; and it builds the extract again with a size limit small enough that a tile further out goes over it, confirms from the build's report that one did, and finds the same of each feature that tile holds.
+    - At a zoom where each of several areas side by side is too small to be drawn, it finds nothing drawn in their place.
 - **A change to the rules changes which features the same build of the program keeps** — verifies R011.
   - Check: the same test with a second set of rules, one added and one removed, compares the features that come out.
 - **A list with no municipality, one the extract does not hold, a name several boundaries share, or a municipality whose boundary cannot be assembled, is refused** — verifies R001, R007, A019.
