@@ -43,7 +43,7 @@ Lines are not joined, and areas are not merged or stood for by another shape.
 - **Risks**:
   - A tile's size is bounded by nothing, so the further zooms could be slow to read or draw on a slower machine, which the scale check shows for the machine it runs on, or over an area denser than Tokyo's mainland, which shows only once such a map is opened.
     - Thinning harder makes the tiles lighter and still keeps the oldest first.
-  - A release of tylertoo could limit a tile's size in some other way, and features would again go whatever their age, or be merged; the scale check looks for either in tylertoo's own report of the build.
+  - A release of tylertoo could limit a tile's size in some other way, and features would again go whatever their age, or be merged; the command that builds the archive warns of either, from tylertoo's own report of the build.
   - At zoom 10 nearly every area and most lines are too small to be drawn, and most areas still are at zoom 12, so a place whose old features are all small, such as houses, shows none of them until about zoom 13.
   - At zoom 14 only about a third of the features show, so the rest are seen only once the map is zoomed in.
   - What is thinned can keep a small old feature in place of a road or a larger area, and an old feature can still be missing while a newer one elsewhere stays.

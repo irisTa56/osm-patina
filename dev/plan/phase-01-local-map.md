@@ -30,6 +30,7 @@ A mapper looking at the window sees which features have gone longest without one
     - A line or an area under about half a pixel across there is not drawn, however old it is.
     - The others are thinned, those longest without an edit kept first, in every tile whatever it comes to weigh.
   - A feature drawn further out is never joined with another, so what is drawn there is selected and coloured as the one object it was built from.
+    - The command that builds the archive warns where tylertoo's report of the build counts a feature merged with another, or left out for its tile's size, neither of which the settings it is given should bring about.
   - Further out than the furthest zoom the archive holds, zoom 10, no feature is drawn, and the window says that zooming in shows them.
   - A feature is built from a tagged node, a tagged way, or a relation of type multipolygon or boundary.
     - A relation of any other type is not a feature.
@@ -271,13 +272,12 @@ A mapper looking at the window sees which features have gone longest without one
   - Over the opening view and around Tokyo Station, while the map is panned and zoomed, the interval between frames keeps within R008's.
   - The window states the date the extract's header gives.
   - R002 and the rules account for every tagged object that goes into the build and is not among the features the archive's zoom 16 tiles hold.
-  - No feature is merged with another, or left out for its tile's size, at any zoom.
+  - The command that builds the archive warns of no feature merged with another or left out for its tile's size (R002).
   - The features the build reports missing from zoom 16 are counted by type and recorded by id (R002), and before the phase closes they are read, and either kept as a limit or met by looking at tylertoo's options for one that keeps them (A013).
   - Check: on a developer's machine, with the window at R008's size, and with the machine and the number of features recorded.
     - `osmium fileinfo -e` on the Kanto extract prints `version+timestamp` for all objects and a replication timestamp.
     - Compare the date in the window with that replication timestamp.
     - Time the command that builds the archive, and the other until the features of its opening view show, and record the interval between frames while the program itself pans and zooms the map without a pause, once over the opening view and once around Tokyo Station, as A004's trial did, since egui draws no frame while nothing moves and a pause by hand would count as a long one.
-    - Read in tylertoo's report of the build how many features it merged, and how many it left out for a tile's size.
     - Count the tagged objects that go into the build and the features the archive's zoom 16 tiles hold, and record what accounts for the difference.
 - **Building and opening a map leaves nothing in the repository that tells where a developer works** — verifies R007.
   - The working tree is clean after the stand-in area's archive has been built and opened.
