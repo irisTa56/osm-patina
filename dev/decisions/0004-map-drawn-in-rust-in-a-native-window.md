@@ -16,7 +16,7 @@ Whether third-party and generated JavaScript fits that preference depends on how
   - The features were a layer of tiles the program built from osmium-tool's export, 30 of them in 66 to 68 ms.
   - While the map zoomed and moved by itself, frames came at the display's 60 a second, with the 95th percentile between frames at 17.3 to 17.9 ms.
   - The base map's names were drawn above the features.
-  - A second trial drew the same features, read from a PMTiles archive, as the same kind of layer, at the same rate ([0005](0005-features-as-vector-tiles-tylertoo-builds.md)).
+  - A second trial drew the same features, read from a PMTiles archive, as the same kind of layer, at the same rate ([0008](0008-one-archive-of-tiles-for-the-whole-area.md)).
 - walkers 0.61.0 evaluates no `concat` (`src/expression.rs`, read 2026-10-14), which `positron` and walkers' own bundled `openfreemap_bright` use to label everything that has a name in a non-Latin script, so that gets no label.
   - With that expression replaced by the name in its own script and a font with Japanese glyphs added, the trial drew the names in Japanese, and frames kept to the same rate.
 - MapLibre GL JS can be called from Rust compiled to WebAssembly with no JavaScript in the commits (a trial with wasm-bindgen 0.2.129 and trunk 0.21.14 in Chromium on macOS, 2026-10-13): the library's map was declared in Rust, and trunk wrote the script that loads the WebAssembly.
@@ -26,7 +26,7 @@ Whether third-party and generated JavaScript fits that preference depends on how
 ## Decision
 
 The program draws the map itself, in a native window built with eframe and egui, as qol-reweight does.
-walkers draws the base map, and draws the features as a layer of tiles the program builds from the archive of [0005](0005-features-as-vector-tiles-tylertoo-builds.md), under the base map's names.
+walkers draws the base map, and draws the features as a layer of tiles the program builds from the archive of [0008](0008-one-archive-of-tiles-for-the-whole-area.md), under the base map's names.
 The map is drawn in no page and no browser, and nothing the program runs is JavaScript; a link it shows opens in the user's own browser.
 
 ## Rejected alternatives
@@ -34,7 +34,7 @@ The map is drawn in no page and no browser, and nothing the program runs is Java
 - **A page drawn by MapLibre GL JS, with no JavaScript in the commits**: it keeps what the plan had measured of MapLibre GL JS, but the page would still run MapLibre GL JS's JavaScript and what wasm-bindgen and trunk generate, so that no JavaScript is used would rest on how those are taken in, where a native window runs none; its tests would read what is drawn through a headless browser, where a test can check as Rust values, with no browser, the meshes and lines that make up the layer walkers draws (above); and it would add the WebAssembly target, trunk, and a download of the library to the build.
 - **A page with JavaScript written by hand**: the fewest tools, but it puts JavaScript in the repository, against the preference above.
 - **The features drawn by a walkers plugin**: the simplest way to draw on a walkers map, but a plugin draws above the base map's names, which R010 has the other way round.
-- **The features drawn by walkers' own PMTiles source and a style**: it would need no layer of the program's own, but walkers 0.63.0 draws no circle layer, so no point (`src/mvt.rs`), and its PMTiles source reads no deeper than zoom 15 (`DEFAULT_MAX_ZOOM` in `src/pmtiles.rs`), where the archive of 0005 holds its features at zoom 16 (read 2026-10-15 and 24).
+- **The features drawn by walkers' own PMTiles source and a style**: it would need no layer of the program's own, but walkers 0.63.0 draws no circle layer, so no point (`src/mvt.rs`), and its PMTiles source reads no deeper than zoom 15 (`DEFAULT_MAX_ZOOM` in `src/pmtiles.rs`), where the archive of [0010](0010-zooms-10-to-16-with-every-feature-at-16.md) holds its features at zoom 16 (read 2026-10-15 and 24).
 - **Another map renderer in Rust**: none of those found was run, and walkers is the one qol-reweight already draws with, whose window tests A011 of [phase 01's plan](../plan/phase-01-local-map.md#assumptions--risks) rests on.
 
 ## Consequences

@@ -1,6 +1,6 @@
 # 0005. The features reach the window as vector tiles that tylertoo builds
 
-- Status: Proposed
+- Status: Superseded by [0008](0008-one-archive-of-tiles-for-the-whole-area.md), [0009](0009-tylertoo-builds-the-tiles.md), [0010](0010-zooms-10-to-16-with-every-feature-at-16.md) and [0011](0011-the-oldest-kept-further-out-and-none-joined.md)
 - Date: 2026-10-15
 
 ## Context
