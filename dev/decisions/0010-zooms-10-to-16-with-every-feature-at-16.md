@@ -27,13 +27,13 @@ For closer views, the program enlarges pieces of zoom 16's tiles.
 - **A furthest zoom closer than 10, such as 12**: the archive would build faster and smaller, and its opening view would be lighter, but a prefecture's worth would no longer nearly fit one view.
 - **A closest zoom closer than 16**: it would hold the same features in about three times as many tiles for each zoom added, where enlarging zoom 16's tiles shows them already.
 - **Zoom 15 as the closest**: in the trial no tile closer than zoom 12 went over the size limit, so it might serve, but no build has tried it.
-- **A finer grid, so that zoom 16 lacks nothing**: a mapper zoomed in would never miss a feature, but the archive was a quarter larger and held up to 16% fewer features at zooms 10 to 12, for areas far under a pixel at zoom 16, though the map can be zoomed in far enough to show them; the build names each one missing instead.
+- **A finer grid, so that zoom 16 lacks nothing**: a mapper zoomed in would never miss a feature, but the archive was a quarter larger and held up to 16% fewer features at zooms 10 to 12, for areas, and parts of areas, far narrower than a pixel at zoom 16, though the map can be zoomed in far enough to show them; the build names each one missing instead.
 
 ## Consequences
 
 - **Dependencies added**: none.
-- **Limit accepted**: at zoom 16 an area is drawn without any part of it that has no width, such as a spike that runs out and back along one line, since tylertoo removes such a part when it repairs the area on the tile's grid.
-  - The area itself stays, and in the trial 7 of about 2.5 million areas were drawn more than a pixel short of a point they were written with.
+- **Limit accepted**: at zoom 16 a part of an area narrower than about a step of the tile's grid, 12 cm at Tokyo's latitude, can go missing, such as a thin spike, a slit or a small hole, since its two sides can fall on the same points of the grid.
+  - The area itself stays, and in the trial fewer than ten of about 2.5 million areas were drawn more than a pixel short of a point they were written with.
 - **Risks**:
   - A denser area, or one with finer features, can lose more at zoom 16 than the trial did, which the build's report shows.
   - The opening view at zoom 10, whose tiles are among the largest, has not been drawn in a window, so whether it opens and moves within the plan's R008 is unknown until the scale check, as is how full it looks.
@@ -43,6 +43,6 @@ For closer views, the program enlarges pieces of zoom 16's tiles.
 - What each zoom holds, and the finer grid: tylertoo 0.9.2 with the settings and the input of the trial in [0011](0011-the-oldest-kept-further-out-and-none-joined.md), and again with `--extent 65536` in place of the default 4,096, 2026-12-23.
 - Tiles for each zoom added: `tylertoo stats` on zooms 15 and 16 of the archive tylertoo 0.8.0 built for [0009](0009-tylertoo-builds-the-tiles.md), 2026-10-25.
 - What fits one view: a window of 1,280 points, and the ground a zoom covers at Tokyo's latitude, computed.
-- Parts of no width: the areas of that trial's zoom 16 compared with its input, and hand-written squares with a spike, 2026-12-27.
+- Narrow parts of areas: the areas of that trial's zoom 16 compared with its input, and hand-written squares with spikes 0 to 10 cm wide and small holes, 2026-12-27.
 - How far the map zooms in: to 26, `src/zoom.rs` of walkers 0.65.0, 2026-12-27.
 - Enlarging a further zoom's tiles: the trial program of [0008](0008-one-archive-of-tiles-for-the-whole-area.md), over an archive whose closest zoom was 14, 2026-10-15.

@@ -34,7 +34,7 @@ Lines are not joined, areas are not merged or stood for by another shape, and a 
 - **Risks**:
   - At zoom 10 nearly every area and most lines are too small to be drawn, and most areas still are at zoom 12, so a place whose old features are all small, such as houses, shows none of them until about zoom 13.
   - At zoom 14 only about a third of the features show, so the rest are seen only once the map is zoomed in.
-  - The preference for the oldest does not hold in a tile over the size limit, which some at zooms 10 to 12 were in the trial, and no check of the phase looks for it.
+  - The preference for the oldest does not hold in a tile over the size limit, which some at zooms 10 to 12 were in the trial; the end-to-end test looks for the preference only outside such a tile.
   - How the map looks further out has not been seen: it can keep a small old feature in place of a road or a larger area, and wherever a zoom is thinned, an old feature can still be missing while a newer one elsewhere stays.
 
 ## Sources

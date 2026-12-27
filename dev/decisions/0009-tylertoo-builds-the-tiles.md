@@ -30,7 +30,7 @@ Of the tools found that build vector tiles in Rust, it is the one that takes the
 - **Dependencies added**: tylertoo, and a crate that writes GeoParquet.
 - **Risks**:
   - tylertoo's first release came out in February 2026, and a release can change what the tiles hold, as 0.9.0 did.
-    - The end-to-end test shows a feature or a vertex that zoom 16 comes to lack, and a merging of features further out.
+    - The end-to-end test shows a feature or a vertex that zoom 16 comes to lack, and, further out, a merging of features or a newer one kept over an older.
     - A change in how much is thinned further out shows nowhere.
   - tylertoo has not been installed on CI's Linux runner, which CI would show by failing at install.
   - A release of tylertoo or of the crate that writes GeoParquet can stop tylertoo reading what the program writes, which the end-to-end test would show; DuckDB, whose GeoParquet tylertoo read in the trials, would then run as another program.
