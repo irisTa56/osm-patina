@@ -31,7 +31,7 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
   - The build took no longer with the finer grid, and the trial program's frame interval hardly differed.
 - **Every feature at zoom 14**, with the tool's limits lifted: the whole of a 5 km view would show every feature at once, but a tile there grows with the area's density, and thinning suits a map that is zoomed in on for the smaller features.
 - **A furthest zoom closer than 10, such as 12**: the archive would build faster and smaller, and its opening view would be lighter, but a prefecture's worth would no longer nearly fit one view.
-- **A closest zoom closer than 16**: it would add about three times as many tiles as zoom 16 has, to place points more finely than OSM does; everything else, enlarging zoom 16's tiles shows already.
+- **A closest zoom closer than 16**: each zoom added halves how narrow a sliver can go missing, at the cost of about three times as many tiles, for slivers already under a centimetre wide; what zoom 16 holds, enlarging its tiles shows already.
 - **Zoom 15 as the closest**: the trial's archive was an eighth smaller, but the grid's steps would be coarser than OSM's coordinates, and its largest tile at every zoom was more than half as large again, since tylertoo thins by how far a zoom is from the closest.
 
 ## Consequences
