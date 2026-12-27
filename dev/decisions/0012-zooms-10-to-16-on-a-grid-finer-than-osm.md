@@ -6,8 +6,8 @@
 ## Context
 
 Supersedes [0010](0010-zooms-10-to-16-with-every-feature-at-16.md).
-That record turned down a finer grid for the tiles because the archive then held fewer features at zooms 10 to 12.
-That came of tylertoo's limit on a tile's size, which [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md) lifts, and without it the finer grid holds as many at every zoom, so it is chosen here.
+That record turned down a finer grid for the tiles, since for what is far narrower than a pixel at zoom 16 it made the archive a quarter larger and held fewer features at zooms 10 to 12.
+The fewer features came of tylertoo's limit on a tile's size, which [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md) lifts, and the larger archive alone is a cost worth taking for every feature being there, so the finer grid is chosen here.
 
 The map holds up to about a prefecture, and a mapper looks at about 5 km in one sitting, zooming in for the smaller features ([0008](0008-one-archive-of-tiles-for-the-whole-area.md)).
 Each zoom an archive holds adds to its size and to the time it takes to build, and a tile of a further zoom covers more ground, so it cannot hold every feature there.
@@ -40,7 +40,9 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
 - **Limit accepted**: at zoom 16 an area, or a part of one, narrower than about a step of the grid can go missing, since its sides can fall on the same points of the grid.
   - An area that is such a sliver all along is then missing whole, which the build reports by its id; the trial lost none.
   - A part, such as a thin spike, goes unreported, since the area itself is there; in the trial one area was drawn more than a pixel short of a point it was written with.
-- **Cost accepted**: walkers' own reader of vector tiles takes only a grid of 4,096, so the features cannot be handed to it, and the program goes on reading the tiles itself ([0004](0004-map-drawn-in-rust-in-a-native-window.md)).
+- **Costs accepted**:
+  - The archive is about a quarter larger than on tylertoo's own grid.
+  - walkers' own reader of vector tiles takes only a grid of 4,096, so the features cannot be handed to it, and the program goes on reading the tiles itself ([0004](0004-map-drawn-in-rust-in-a-native-window.md)).
 - **Risks**:
   - A denser area, or one with finer features, can lose more at zoom 16 than the trial did, of which the build's report shows only the features missing whole.
   - The opening view at zoom 10, whose tiles are the largest, kept to the frame interval of the plan's R008 in a trial program on an Apple M3, but a slower machine, or the program's own work on top, could miss it, which the scale check shows.

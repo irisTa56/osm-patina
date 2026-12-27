@@ -229,6 +229,7 @@ A mapper looking at the window sees which features have gone longest without one
       - an area of about 1 cm on a side, which zoom 16 holds, and a sliver narrower than a step of the tile's grid;
       - and a node, a way, and a multipolygon relation written without a version or a timestamp.
     - It also reads the command's report and compares it with the features written that zoom 16 lacks, among them the sliver for as long as tylertoo drops it (0012), and fails where zoom 16 lacks none, since the report would then go unchecked.
+    - Given a report from tylertoo that counts a feature merged and one left out for its tile's size, the command warns of each.
     - At every zoom further out than 16, it finds each feature the touching lines' tiles hold carrying one object's id and lying within a pixel of that zoom of that object.
     - At a zoom where each of several areas side by side is too small to be drawn, it finds nothing drawn in their place.
 - **A change to the rules changes which features the same build of the program keeps** — verifies R011.
