@@ -22,9 +22,9 @@ A mapper looking at the window sees which features have gone longest without one
     - Its own `area=yes` or `area=no` decides where it has one, and otherwise the tags the rules admit it by, each of which they take for a line or for an area, so that none they admit is left out for want of a shape.
     - One admitted by tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
   - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that a fence around a field still shows as a line.
-  - tylertoo drops at zoom 16 an area too small for a tile's grid to encode (A013); which options to build with is left to building.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
-  - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it, but for a part of an area narrower than about a step of the tile's grid, 12 cm at Tokyo's latitude, such as a thin spike or a small hole, which can go missing ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
+  - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it.
+    - An area, or a part of one, narrower than about a step of the tile's grid, 12 cm at Tokyo's latitude, can go missing there ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
   - Further out than zoom 16, a feature can be missing until the map is zoomed in ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)).
     - A line or an area under about half a pixel across there is not drawn, however old it is.
     - The others are thinned, those longest without an edit kept first, but in a tile over the size limit, which loses features whatever their age.
@@ -130,7 +130,7 @@ A mapper looking at the window sees which features have gone longest without one
   - The [`ubuntu-24.04` runner image](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md), which CI's `ubuntu-latest` names, lists no Mesa, Vulkan driver, or software rasterizer among its packages (image 20261004.327.1, read 2026-10-14), so CI has to install one.
   - Risk: walkers' drawing does not come out in the image, noticed by the check of drawn features ending up done by hand.
   - Risk: the test cannot render on CI's runner, noticed by its failing in CI alone, which R009 then leaves to a developer's machine.
-- **A013**: tylertoo builds a prefecture's worth into an archive at zoom 10 to 16 within about five minutes, and zoom 16 holds every feature but areas too small for a tile's grid. Source: the trial in [0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md), 12 to 13 seconds with tylertoo 0.9.2 for the 3,378,148 features the rules admit in Tokyo's mainland, whose zoom 16 lacked 12 areas of 0.0002 to 0.013 m², 2026-12-23.
+- **A013**: tylertoo builds a prefecture's worth into an archive at zoom 10 to 16 within about five minutes, and zoom 16 holds every feature but areas narrower than about a step of a tile's grid. Source: the trial in [0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md), 12 to 13 seconds with tylertoo 0.9.2 for the 3,378,148 features the rules admit in Tokyo's mainland, whose zoom 16 lacked 12 areas of 0.0002 to 0.013 m², 2026-12-23.
   - 0.8.0 took 243 seconds for a box around it from an export of 9,683,164 features, with no scope rules applied and each tagged closed way in it twice, 2026-10-25 ([0009](../decisions/0009-tylertoo-builds-the-tiles.md)).
   - Such an area is lost from zoom 16 whole, which the build's report shows (R002).
   - Risk: zoom 16 lacks features a mapper would look for, noticed by the build command's report (R002) at the scale check; tylertoo's options are then looked at for one that keeps them.
