@@ -24,8 +24,8 @@ For closer views, the program enlarges pieces of zoom 16's tiles.
 
 - **Every feature at zoom 14**, with the tool's limits lifted: the whole of a 5 km view would show every feature at once, but a tile there grows with the area's density, and thinning suits a map that is zoomed in on for the smaller features.
 - **A furthest zoom closer than 10, such as 12**: the archive would build faster and smaller, and its opening view would be lighter, but a prefecture's worth would no longer nearly fit one view.
-- **A closest zoom closer than 16**: it would hold the same features in about three times as many tiles for each zoom added, where enlarging zoom 16's tiles shows them already.
-- **Zoom 15 as the closest**: in the trial no tile closer than zoom 12 went over the size limit, so it might serve, but no build has tried it.
+- **A closest zoom closer than 16**: each zoom added halves what is too narrow to draw, at the cost of about three times as many tiles, for what is far narrower than a pixel at zoom 16; everything else, enlarging zoom 16's tiles shows already.
+- **Zoom 15 as the closest**: in the trial no tile closer than zoom 12 went over the size limit, so it might serve, but the grid's steps there are twice as long, so areas up to about twice as wide could go missing, and no build has tried it.
 - **A finer grid**: with steps of under a centimetre the trial's zoom 16 lacked no feature, and what can go missing below would be that much finer, but the archive was a quarter larger and held up to 16% fewer features at zooms 10 to 12, for what is far narrower than a pixel at zoom 16, though the map can be zoomed in far enough to show it.
 
 ## Consequences

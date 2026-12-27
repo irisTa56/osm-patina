@@ -23,7 +23,8 @@ A mapper looking at the window sees which features have gone longest without one
     - One admitted by tags of both, such as a fence around a field, is drawn as an area, by a preference for one feature on the map over two of the same object.
   - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that a fence around a field still shows as a line.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
-  - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it.
+  - At zoom 16 and closer, neither a line nor an area is simplified: a line is drawn with every vertex of its object, and an area's outline passes through every vertex of its own, to the nearest point of the tile's grid.
+    - tylertoo can leave out a vertex of an area that lies on a straight edge, which changes nothing of the outline.
     - An area, or a part of one, narrower than about a step of the tile's grid, 12 cm at Tokyo's latitude, can go missing there ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
   - Further out than zoom 16, a feature can be missing until the map is zoomed in ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)).
     - A line or an area under about half a pixel across there is not drawn, however old it is.
@@ -204,7 +205,7 @@ A mapper looking at the window sees which features have gone longest without one
 
 - **The map's data holds the features R002 says are drawn, and no other** — verifies R001, R002, A002, A013, A017, A018.
   - Each such feature is there once in every zoom 16 tile it reaches, with its type, id, version, and timestamp, and once among the features the program reads from the archive, its pieces joined by type and id.
-  - Each line and area there has every vertex its object was written with, to the nearest point of the tile's grid, but for those of a part of an area narrower than about a step of that grid.
+  - Each line there has every vertex its object was written with, and each area's outline passes through every vertex of its own, to the nearest point of the tile's grid, but for a part of an area narrower than about a step of that grid.
   - A feature R002 says is not drawn is absent.
   - Further out than zoom 16, each feature a tile holds is drawn from its own object alone, even in a tile that went over the size limit.
   - Of two features that compete for a place further out, the one longer without an edit is kept, even where it is the smaller.
