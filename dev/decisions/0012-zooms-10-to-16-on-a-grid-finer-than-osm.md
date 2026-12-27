@@ -31,8 +31,9 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
   - The build took no longer with the finer grid, and the trial program's frame interval hardly differed.
 - **Every feature at zoom 14**, with the tool's limits lifted: the whole of a 5 km view would show every feature at once, but a tile there grows with the area's density, and thinning suits a map that is zoomed in on for the smaller features.
 - **A furthest zoom closer than 10, such as 12**: the archive would build faster and smaller, and its opening view would be lighter, but a prefecture's worth would no longer nearly fit one view.
-- **A closest zoom closer than 16**: each zoom added halves how narrow a sliver can go missing, at the cost of about three times as many tiles, for slivers already under a centimetre wide; what zoom 16 holds, enlarging its tiles shows already.
-- **Zoom 15 as the closest**: the trial's archive was an eighth smaller, but the grid's steps would be coarser than OSM's coordinates, and its largest tile at every zoom was more than half as large again, since tylertoo thins by how far a zoom is from the closest.
+- **A closest zoom closer than 16**: each zoom added halves how narrow a sliver can go missing, but adds about three times as many tiles, for slivers already under a centimetre wide.
+  - tylertoo thins every zoom but the closest, and harder the further out, so with 17 as the closest zoom 16 held only about 60% of the features, and zoom 14 showed fewer too.
+- **Zoom 15 as the closest**: the trial's archive was an eighth smaller, but the grid's steps would be coarser than OSM's coordinates, and its largest tile at every zoom was more than half as large again, since each zoom is one step less thinned.
 
 ## Consequences
 
@@ -49,7 +50,7 @@ Two points OSM tells apart then stay apart, so an area is lost only where it is 
 
 ## Sources
 
-- The two grids and the closest zooms compared: tylertoo 0.9.2 with the settings and the input of the trial in [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), with `--extent 65536`, with the default 4,096, and with `--extent 65536 --max-zoom 15`, on an Apple M3, 2026-12-27.
+- The two grids and the closest zooms compared: tylertoo 0.9.2 with the settings and the input of the trial in [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md), with `--extent 65536`, with the default 4,096, and with `--extent 65536` and `--max-zoom` 15 and 17, on an Apple M3, 2026-12-27.
 - Drawing: the trial program of [0008](0008-one-archive-of-tiles-for-the-whole-area.md) over those archives, around Tokyo Station at zoom 13.6 to 17 with each grid, and over the whole of Tokyo's mainland at zoom 10 to 12 with the finer one, 2026-12-27.
 - The grid walkers reads: `ONLY_SUPPORTED_EXTENT` in `src/mvt.rs` of walkers 0.61.0, 2026-12-27.
 - OSM's coordinates: [the wiki on a node's coordinate precision](https://wiki.openstreetmap.org/wiki/Node#Coordinate_precision), 2026-12-27.
