@@ -24,7 +24,7 @@ A mapper looking at the window sees which features have gone longest without one
   - An area is drawn with its outline, in the area's own colour but told apart from its fill, so that a fence around a field still shows as a line.
   - tylertoo drops at zoom 16 an area too small for a tile's grid to encode (A013); which options to build with is left to building.
   - The command that builds the archive compares the features it wrote with those zoom 16 holds, and reports the type and id of any that zoom 16 lacks.
-  - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it.
+  - At zoom 16 and closer, a line or an area is drawn with every vertex of its object, none left out to simplify it, but for a part of an area that has no width, such as a spike that runs out and back along one line, which tylertoo removes ([0010](../decisions/0010-zooms-10-to-16-with-every-feature-at-16.md)).
   - Further out than zoom 16, the features are thinned, those longest without an edit kept first ([0011](../decisions/0011-the-oldest-kept-further-out-and-none-joined.md)), so one can be missing there until the map is zoomed in.
   - A feature drawn further out is never joined with another, so what is drawn there is selected and coloured as the one object it was built from.
   - Further out than the furthest zoom the archive holds, zoom 10, no feature is drawn, and the window says that zooming in shows them.
@@ -202,7 +202,7 @@ A mapper looking at the window sees which features have gone longest without one
 
 - **The map's data holds the features R002 says are drawn, and no other** — verifies R001, R002, A002, A013, A017, A018.
   - Each such feature is there once in every zoom 16 tile it reaches, with its type, id, version, and timestamp, and once among the features the program reads from the archive, its pieces joined by type and id.
-  - Each line and area there has every vertex its object was written with, to the nearest point of the tile's grid.
+  - Each line and area there has every vertex its object was written with, to the nearest point of the tile's grid, but for those of a part of an area that has no width.
   - A feature R002 says is not drawn is absent.
   - Further out than zoom 16, each feature a tile holds is drawn from its own object alone, even in a tile that went over the size limit.
   - Every feature written but missing from zoom 16 is reported by the command that builds the archive, and no other is.
