@@ -7,7 +7,7 @@
 
 Supersedes [0010](0010-zooms-10-to-16-with-every-feature-at-16.md).
 That record turned down a finer grid for the tiles, since for what is far narrower than a pixel at zoom 16 it made the archive a quarter larger and held fewer features at zooms 10 to 12.
-The fewer features came of tylertoo's limit on a tile's size, which [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md) lifts, and the larger archive alone is a cost worth taking for every feature being there, so the finer grid is chosen here.
+The fewer features came of tylertoo's limit on a tile's size, which [0013](0013-the-oldest-kept-further-out-whatever-a-tile-weighs.md) lifts, and the finer grid is chosen here by a preference for every feature being at zoom 16 over a smaller archive.
 
 The map holds up to about a prefecture, and a mapper looks at about 5 km in one sitting, zooming in for the smaller features ([0008](0008-one-archive-of-tiles-for-the-whole-area.md)).
 Each zoom an archive holds adds to its size and to the time it takes to build, and a tile of a further zoom covers more ground, so it cannot hold every feature there.
