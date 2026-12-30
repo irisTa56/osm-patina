@@ -2,6 +2,8 @@
 cargo-deny = "latest"
 # `osmium`, which the program runs to read an extract, and its tests with it.
 "conda:osmium-tool" = "latest"
+# `tylertoo`, which the program runs to build the vector tiles.
+"github:geoparquet-io/tylertoo" = "latest"
 lychee = "latest"
 rumdl = "latest"
 # rustup installs the toolchain and keeps it outside mise's own directory.

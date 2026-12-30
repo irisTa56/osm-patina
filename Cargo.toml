@@ -10,6 +10,7 @@ publish = false
 arrow-array = "60.2.0"
 arrow-schema = "60.2.0"
 clap = { version = "4.6.10", features = ["derive"] }
+fast_hilbert = "2.1.0"
 geo = { version = "0.34.0", default-features = false }
 geo-types = "0.7.21"
 geojson = "1.0.0"
@@ -68,3 +69,7 @@ as_conversions = "warn"
 # https://doc.rust-lang.org/cargo/reference/lints.html#unused_dependencies
 [lints.cargo]
 unused_dependencies = "deny"
+
+[dev-dependencies]
+mvt-reader = "2.5.0"
+pmtiles = { version = "0.28.1", default-features = false, features = ["iter"] }
