@@ -139,6 +139,35 @@ fn joined(municipalities: &[Municipality]) -> String {
     municipalities.join(", ")
 }
 
+/// Writes the features of `cut` the map holds to a file, and counts those
+/// it does not.
+fn write_features(
+    cut: &Cut,
+    area: &Area,
+    rules: &Rules,
+) -> Result<(GeoParquet, LeftOut), BuildError> {
+    let mut writer = GeoParquetWriter::default();
+    let mut left_out = LeftOut::default();
+    let mut features = cut.features(rules)?;
+    for (read, feature) in (1_u64..).zip(&mut features) {
+        let feature = feature?;
+        if read.is_multiple_of(READ_REPORTED) {
+            tell(format_args!("  {read} read"));
+        }
+        if !area.reaches(&feature) {
+            left_out.outside += 1;
+        } else if !rules.include(&feature) {
+            left_out.not_included += 1;
+        } else if rules.exclude(&feature) {
+            left_out.excluded += 1;
+        } else {
+            writer.add(&feature)?;
+        }
+    }
+    left_out.geometry_errors = features.geometry_errors();
+    Ok((writer.finish()?, left_out))
+}
+
 impl Build {
     fn run(&self) -> Result<(), BuildError> {
         let list = MunicipalityList::read(&self.municipalities)?;
@@ -150,7 +179,7 @@ impl Build {
         tell("cutting the extract to the municipalities");
         let cut = extract.cut(&area)?;
         tell("reading the features of the municipalities");
-        let (features, left_out) = Self::features(&cut, &area, &rules)?;
+        let (features, left_out) = write_features(&cut, &area, &rules)?;
         if features.features() == 0 {
             return Err(BuildError::NoFeature(left_out));
         }
@@ -182,35 +211,6 @@ impl Build {
             }
         })?;
         Ok(Area::merge(&boundaries)?)
-    }
-
-    /// Writes the features of `cut` the map holds to a file, and counts those
-    /// it does not.
-    fn features(
-        cut: &Cut,
-        area: &Area,
-        rules: &Rules,
-    ) -> Result<(GeoParquet, LeftOut), BuildError> {
-        let mut writer = GeoParquetWriter::default();
-        let mut left_out = LeftOut::default();
-        let mut features = cut.features(rules)?;
-        for (read, feature) in (1_u64..).zip(&mut features) {
-            let feature = feature?;
-            if read.is_multiple_of(READ_REPORTED) {
-                tell(format_args!("  {read} read"));
-            }
-            if !area.reaches(&feature) {
-                left_out.outside += 1;
-            } else if !rules.include(&feature) {
-                left_out.not_included += 1;
-            } else if rules.exclude(&feature) {
-                left_out.excluded += 1;
-            } else {
-                writer.add(&feature)?;
-            }
-        }
-        left_out.geometry_errors = features.geometry_errors();
-        Ok((writer.finish()?, left_out))
     }
 }
 
