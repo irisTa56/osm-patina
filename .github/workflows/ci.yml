@@ -128,7 +128,7 @@ jobs:
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           cache: false # as in `markdown-lint`
-          install_args: rust cargo-deny conda:osmium-tool
+          install_args: rust cargo-deny conda:osmium-tool github:geoparquet-io/tylertoo
       # Keeps the dependencies' build between runs, so a run rebuilds this crate
       # alone. After mise has installed Rust, since the cache's key takes in the
       # version of every installed rustc along with `Cargo.lock`: a new release

@@ -32,8 +32,8 @@ Before every push, check that no commit it would publish carries anything of thi
 [`mise.toml`](mise.toml) is the task list and carries its own reasons.
 `mise install` installs the tools and the git hooks, and `mise run pre-commit` is the gate the pre-commit hook runs.
 
-`osmium` on `PATH` is mise's shim, which fails outside this repository, including in a scratch copy of it.
-To run `osmium` or the tests there, put the real binary first: `export PATH="$(dirname "$(mise -C <path of this checkout> which osmium)"):$PATH"`.
+`osmium` and `tylertoo` on `PATH` are mise's shims, which fail outside this repository, including in a scratch copy of it.
+To run them or the tests there, put the real binaries first, for each of the two: `export PATH="$(dirname "$(mise -C <path of this checkout> which osmium)"):$PATH"`.
 
 ## Git workflow
 
