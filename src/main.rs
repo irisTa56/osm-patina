@@ -55,6 +55,10 @@ struct Build {
     output: PathBuf,
 }
 
+/// How many features are read between one line that says how far the build has
+/// come and the next, a few seconds apart.
+const READ_REPORTED: u64 = 1_000_000;
+
 /// Why no map is built.
 #[derive(Debug, thiserror::Error)]
 enum BuildError {
@@ -104,6 +108,7 @@ impl Build {
         let list = MunicipalityList::read(&self.municipalities)?;
         let rules = Rules::read(&self.rules)?;
         let extract = Extract::new(self.extract.clone());
+        eprintln!("reading the boundaries of the municipalities");
         let held = extract.boundaries()?;
         let boundaries = held.check(&list).map_err(|refusal| match refusal {
             Refusal::Unmatched {
@@ -119,14 +124,19 @@ impl Build {
             }
         })?;
         let area = Area::merge(&boundaries)?;
+        eprintln!("cutting the extract to the municipalities");
         let cut = extract.cut(&area)?;
+        eprintln!("reading the features of the municipalities");
         let mut writer = GeoParquetWriter::create(&self.output)?;
         let mut outside: u64 = 0;
         let mut not_included: u64 = 0;
         let mut excluded: u64 = 0;
         let mut features = cut.features(&rules)?;
-        for feature in &mut features {
+        for (read, feature) in (1_u64..).zip(&mut features) {
             let feature = feature?;
+            if read.is_multiple_of(READ_REPORTED) {
+                eprintln!("  {read} read");
+            }
             if !area.reaches(&feature) {
                 outside += 1;
             } else if !rules.include(&feature) {

@@ -780,6 +780,47 @@ fn the_output_is_geoparquet_with_its_geometry_in_one_column() {
     assert_eq!(geo["columns"]["geometry"]["encoding"], "WKB", "{geo}");
 }
 
+/// A build of a large area takes long enough to look stuck, so the command says
+/// what it is doing.
+#[test]
+fn the_command_says_which_stage_it_is_at() {
+    let output = build(&list("stages.txt", "Example City\n"));
+    assert!(output.status.success(), "the build failed");
+    let said = String::from_utf8_lossy(&output.stderr);
+    let stages: Vec<&str> = said.lines().take(3).collect();
+    assert_eq!(
+        stages,
+        [
+            "reading the boundaries of the municipalities",
+            "cutting the extract to the municipalities",
+            "reading the features of the municipalities",
+        ],
+        "{said}"
+    );
+}
+
+/// Reading the features takes the longest, so the command also says how far it
+/// has read. The features stand far outside Example City, so none is written.
+#[test]
+fn the_command_says_how_many_features_it_has_read_at_each_million() {
+    let path = list("millions.txt", "Example City\n");
+    let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[9,9]},"properties":{"@type":"node","@id":1,"@version":1,"@timestamp":1}}"#;
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("millions", &format!("yes '{feature}' | head -n 1000001")),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let read: Vec<&str> = said
+        .lines()
+        .filter(|line| line.ends_with(" read"))
+        .collect();
+    assert_eq!(read, ["  1000000 read"], "{said}");
+}
+
 /// The command says how many features it wrote, and where.
 #[test]
 fn the_command_reports_how_many_features_it_wrote_and_where() {
