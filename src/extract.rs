@@ -12,6 +12,7 @@ use tempfile::TempDir;
 use crate::area::Area;
 use crate::boundaries::{Boundaries, ReadError};
 use crate::feature::{Feature, FeatureError};
+use crate::messages::tell;
 use crate::rules::Rules;
 
 /// A regional extract on disk, in a format osmium reads.
@@ -232,8 +233,8 @@ impl Features {
         self.geometry_errors
     }
 
-    /// Waits for osmium, counts the geometry errors it reported, and returns
-    /// what else it said where it failed.
+    /// Waits for osmium, and counts the geometry errors it reported. What else
+    /// it said is returned where it failed, and passed on where it succeeded.
     fn exit(&mut self) -> Result<(), ExtractError> {
         let status = self.child.wait().map_err(ExtractError::OsmiumNotRun)?;
         let stderr = fs::read(&self.stderr).map_err(ExtractError::ExportUnreadable)?;
@@ -243,6 +244,9 @@ impl Features {
             .partition(|line| line.starts_with(GEOMETRY_ERROR));
         self.geometry_errors = errors.len();
         if status.success() {
+            for line in rest {
+                tell(line);
+            }
             return Ok(());
         }
         Err(ExtractError::OsmiumFailed {
@@ -252,6 +256,7 @@ impl Features {
 }
 
 /// Runs osmium with `args`, and returns what it wrote to its standard output.
+/// What it says where it succeeds, such as a warning, is passed on.
 fn osmium(args: &[&OsStr]) -> Result<Vec<u8>, ExtractError> {
     let output = Command::new("osmium")
         .args(args)
@@ -262,6 +267,9 @@ fn osmium(args: &[&OsStr]) -> Result<Vec<u8>, ExtractError> {
         return Err(ExtractError::OsmiumFailed {
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         });
+    }
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        tell(line);
     }
     Ok(output.stdout)
 }

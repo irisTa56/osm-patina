@@ -3,7 +3,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
 use arrow_array::{Array, BinaryArray, Int64Array, RecordBatch, StringArray};
@@ -780,6 +780,78 @@ fn the_output_is_geoparquet_with_its_geometry_in_one_column() {
     assert_eq!(geo["columns"]["geometry"]["encoding"], "WKB", "{geo}");
 }
 
+/// A build of a large area takes long enough to look stuck, so the command says
+/// what it is doing as it starts on it, here seen among the calls to osmium
+/// each stage makes.
+#[test]
+fn the_command_says_which_stage_it_starts() {
+    let path = list("stages.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path(
+                "stages",
+                "--no-progress",
+                "echo \"osmium $1\" >&2; \"$real\" \"$@\"",
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let stages: Vec<&str> = said.lines().take(8).collect();
+    assert_eq!(
+        stages,
+        [
+            "reading the boundaries of the municipalities",
+            "osmium tags-filter",
+            "osmium tags-filter",
+            "osmium export",
+            "cutting the extract to the municipalities",
+            "osmium extract",
+            "reading the features of the municipalities",
+            "osmium export",
+        ],
+        "{said}"
+    );
+}
+
+/// Such as `head`, or a pager closed early.
+#[test]
+fn a_build_whose_messages_no_one_reads_to_the_end_still_writes_its_output() {
+    let path = list("unread.txt", "Example City\n");
+    let mut child = command(&EXTRACT, &path)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the command starts");
+    drop(child.stderr.take());
+    let status = child.wait().expect("the command ends");
+    assert!(status.success(), "{status}");
+    assert!(!written(&path).is_empty(), "no feature is written");
+}
+
+/// Reading the features takes the longest, so the command also says how far it
+/// has read. The features stand far outside Example City, so none is written.
+#[test]
+fn the_command_says_how_many_features_it_has_read_at_each_million() {
+    let path = list("millions.txt", "Example City\n");
+    let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[9,9]},"properties":{"@type":"node","@id":1,"@version":1,"@timestamp":1}}"#;
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("millions", &format!("yes '{feature}' | head -n 1000001")),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let read: Vec<&str> = said
+        .lines()
+        .filter(|line| line.ends_with(" read"))
+        .collect();
+    assert_eq!(read, ["  1000000 read"], "{said}");
+}
+
 /// The command says how many features it wrote, and where.
 #[test]
 fn the_command_reports_how_many_features_it_wrote_and_where() {
@@ -1033,11 +1105,17 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     );
 }
 
-/// A directory holding an `osmium` that passes every call through to the real
-/// one, except the final export of the features, in whose place it runs the
-/// shell commands `export`, where `$real` is the real one. Returns a `PATH`
-/// that finds it first.
+/// A `PATH` as [`stub_path`] returns, whose `osmium` runs `export` in place of
+/// the final export of the features.
 fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
+    stub_path(name, "--attributes=type,id,version,timestamp", export)
+}
+
+/// A directory holding an `osmium` that passes every call through to the real
+/// one, except those with `argument` among their arguments, in whose place it
+/// runs the shell commands `instead`, where `$real` is the real one. Returns a
+/// `PATH` that finds it first.
+fn stub_path(name: &str, argument: &str, instead: &str) -> std::ffi::OsString {
     let path_var = std::env::var_os("PATH").expect("the test has a PATH");
     let real = std::env::split_paths(&path_var)
         .map(|directory| directory.join("osmium"))
@@ -1054,8 +1132,8 @@ fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
              real='{real}'\n\
              for argument in \"$@\"; do\n\
              \tcase \"$argument\" in\n\
-             \t--attributes=type,id,version,timestamp)\n\
-             \t\t{export}\n\
+             \t{argument})\n\
+             \t\t{instead}\n\
              \t\texit;;\n\
              \tesac\n\
              done\n\
@@ -1095,6 +1173,55 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
         before,
         "the failed build changed the earlier output"
     );
+}
+
+/// What the command says of a build of Example City in which osmium says
+/// `warning` where `argument` is among its arguments, and does its work.
+fn said_with_a_warning(name: &str, argument: &str, warning: &str) -> String {
+    let path = list(&format!("{name}.txt"), "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path(
+                name,
+                argument,
+                &format!("echo '{warning}' >&2; \"$real\" \"$@\""),
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{said}");
+    said
+}
+
+#[test]
+fn what_osmium_warns_of_while_it_cuts_the_extract_is_passed_on() {
+    let said = said_with_a_warning(
+        "warning-cut",
+        "--strategy=smart",
+        "WARNING: the stub cut with a warning",
+    );
+    assert!(
+        said.contains("\nWARNING: the stub cut with a warning\n"),
+        "{said}"
+    );
+}
+
+/// The geometry errors osmium reports are counted instead, so they are not
+/// passed on.
+#[test]
+fn what_osmium_warns_of_while_it_exports_the_features_is_passed_on() {
+    let said = said_with_a_warning(
+        "warning-export",
+        "--attributes=type,id,version,timestamp",
+        "WARNING: the stub exported with a warning",
+    );
+    assert!(
+        said.contains("\nWARNING: the stub exported with a warning\n"),
+        "{said}"
+    );
+    assert!(!said.contains("Geometry error: "), "{said}");
 }
 
 #[test]

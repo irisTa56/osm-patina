@@ -6,6 +6,7 @@ mod boundaries;
 mod extract;
 mod feature;
 mod geoparquet;
+mod messages;
 mod municipality_list;
 mod rules;
 
@@ -18,6 +19,7 @@ use crate::area::{Area, AreaError};
 use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Extract, ExtractError};
 use crate::geoparquet::{GeoParquetWriter, WriteError};
+use crate::messages::tell;
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 use crate::rules::{Rules, RulesError};
 
@@ -54,6 +56,10 @@ struct Build {
     #[arg(long, value_name = "FILE")]
     output: PathBuf,
 }
+
+/// How many features are read between one line that says how far the build has
+/// come and the next, a few seconds apart.
+const READ_REPORTED: u64 = 1_000_000;
 
 /// Why no map is built.
 #[derive(Debug, thiserror::Error)]
@@ -104,6 +110,7 @@ impl Build {
         let list = MunicipalityList::read(&self.municipalities)?;
         let rules = Rules::read(&self.rules)?;
         let extract = Extract::new(self.extract.clone());
+        tell("reading the boundaries of the municipalities");
         let held = extract.boundaries()?;
         let boundaries = held.check(&list).map_err(|refusal| match refusal {
             Refusal::Unmatched {
@@ -119,14 +126,19 @@ impl Build {
             }
         })?;
         let area = Area::merge(&boundaries)?;
+        tell("cutting the extract to the municipalities");
         let cut = extract.cut(&area)?;
+        tell("reading the features of the municipalities");
         let mut writer = GeoParquetWriter::create(&self.output)?;
         let mut outside: u64 = 0;
         let mut not_included: u64 = 0;
         let mut excluded: u64 = 0;
         let mut features = cut.features(&rules)?;
-        for feature in &mut features {
+        for (read, feature) in (1_u64..).zip(&mut features) {
             let feature = feature?;
+            if read.is_multiple_of(READ_REPORTED) {
+                tell(format_args!("  {read} read"));
+            }
             if !area.reaches(&feature) {
                 outside += 1;
             } else if !rules.include(&feature) {
@@ -138,14 +150,23 @@ impl Build {
             }
         }
         let written = writer.finish()?;
-        eprintln!("left out {outside} features with no node in the area");
-        eprintln!("left out {not_included} features the rules do not include");
-        eprintln!("left out {excluded} features the rules exclude");
-        eprintln!(
+        tell(format_args!(
+            "left out {outside} features with no node in the area"
+        ));
+        tell(format_args!(
+            "left out {not_included} features the rules do not include"
+        ));
+        tell(format_args!(
+            "left out {excluded} features the rules exclude"
+        ));
+        tell(format_args!(
             "osmium left out {} objects with geometry errors",
             features.geometry_errors()
-        );
-        eprintln!("wrote {written} features to {}", self.output.display());
+        ));
+        tell(format_args!(
+            "wrote {written} features to {}",
+            self.output.display()
+        ));
         Ok(())
     }
 }
@@ -157,7 +178,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            tell(error);
             ExitCode::FAILURE
         }
     }
