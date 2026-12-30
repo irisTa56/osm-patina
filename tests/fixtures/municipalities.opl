@@ -92,6 +92,10 @@ n133 v1 t2020-01-01T00:00:00Z x-0.16 y0.03
 n134 v1 t2020-01-01T00:00:00Z Tshop=clothes,indoor=yes x0.08 y0.04
 n135 v1 t2020-01-01T00:00:00Z Tamenity=bench,indoor=no x0.09 y0.04
 n136 v1 t2020-01-01T00:00:00Z Tindoor=door x0.08 y0.05
+# The nodes of a way inside Example City that bends by 5.6 cm at the second.
+n137 v1 t2020-01-01T00:00:00Z x0.07 y0.015
+n138 v1 t2020-01-01T00:00:00Z x0.071 y0.0150005
+n139 v1 t2020-01-01T00:00:00Z x0.072 y0.015
 
 # Example City's boundary, in two halves tagged as one, the second a road as
 # well.
@@ -142,6 +146,8 @@ w115 v1 t2020-01-01T00:00:00Z Tsurface=asphalt Nn126,n127
 w116 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn130,n132,n131,n133,n130
 # A way inside Example City said to be indoors by a value of its own.
 w117 v1 t2020-01-01T00:00:00Z Thighway=footway,indoor=footway Nn126,n127
+# A way inside Example City that is almost straight.
+w118 v1 t2020-01-01T00:00:00Z Thighway=footway Nn137,n138,n139
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.

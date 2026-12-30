@@ -1,6 +1,7 @@
 //! OSM Patina builds the OpenStreetMap features of chosen municipalities into
 //! a map coloured by how long each has gone without an edit.
 
+mod archive;
 mod area;
 mod boundaries;
 mod extract;
@@ -10,15 +11,17 @@ mod messages;
 mod municipality_list;
 mod rules;
 
+use std::fmt::{self, Display, Formatter};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::archive::{Archive, ArchiveError};
 use crate::area::{Area, AreaError};
 use crate::boundaries::{Refusal, SharedName};
-use crate::extract::{Extract, ExtractError};
-use crate::geoparquet::{GeoParquetWriter, WriteError};
+use crate::extract::{Cut, Extract, ExtractError};
+use crate::geoparquet::{GeoParquet, GeoParquetWriter, WriteError};
 use crate::messages::tell;
 use crate::municipality_list::{ListError, Municipality, MunicipalityList};
 use crate::rules::{Rules, RulesError};
@@ -52,7 +55,7 @@ struct Build {
     /// The file of the rules that say which features the map holds, as TOML
     #[arg(long, value_name = "FILE", default_value = "osm-feature-rules.toml")]
     rules: PathBuf,
-    /// The file to write the map's features to, as `GeoParquet`
+    /// The archive to write the map's vector tiles to, as `PMTiles`
     #[arg(long, value_name = "FILE")]
     output: PathBuf,
 }
@@ -82,6 +85,37 @@ enum BuildError {
     Area(#[from] AreaError),
     #[error(transparent)]
     Write(#[from] WriteError),
+    #[error("no feature is left to build the map from\n{0}")]
+    NoFeature(LeftOut),
+    #[error(transparent)]
+    Archive(#[from] ArchiveError),
+}
+
+/// How many features of the cut the map does not hold, by why.
+#[derive(Debug, Default)]
+struct LeftOut {
+    outside: u64,
+    not_included: u64,
+    excluded: u64,
+    geometry_errors: usize,
+}
+
+impl Display for LeftOut {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            outside,
+            not_included,
+            excluded,
+            geometry_errors,
+        } = self;
+        write!(
+            f,
+            "left out {outside} features with no node in the area\n\
+             left out {not_included} features the rules do not include\n\
+             left out {excluded} features the rules exclude\n\
+             osmium left out {geometry_errors} objects with geometry errors"
+        )
+    }
 }
 
 /// Says, for each municipality that does not match one boundary of the extract
@@ -111,8 +145,30 @@ impl Build {
         let rules = Rules::read(&self.rules)?;
         let extract = Extract::new(self.extract.clone());
         tell("reading the boundaries of the municipalities");
+        let area = self.area(&extract, &list)?;
+        let archive = Archive::create(&self.output)?;
+        tell("cutting the extract to the municipalities");
+        let cut = extract.cut(&area)?;
+        tell("reading the features of the municipalities");
+        let (features, left_out) = Self::features(&cut, &area, &rules)?;
+        if features.features() == 0 {
+            return Err(BuildError::NoFeature(left_out));
+        }
+        tell("building the tiles");
+        archive.build(&features)?;
+        tell(left_out);
+        tell(format_args!(
+            "wrote {} features to {}",
+            features.features(),
+            self.output.display()
+        ));
+        Ok(())
+    }
+
+    /// The area the municipalities listed cover together.
+    fn area(&self, extract: &Extract, list: &MunicipalityList) -> Result<Area, BuildError> {
         let held = extract.boundaries()?;
-        let boundaries = held.check(&list).map_err(|refusal| match refusal {
+        let boundaries = held.check(list).map_err(|refusal| match refusal {
             Refusal::Unmatched {
                 lacking,
                 shared_names,
@@ -125,49 +181,36 @@ impl Build {
                 BuildError::Incomplete(incomplete.into_iter().cloned().collect())
             }
         })?;
-        let area = Area::merge(&boundaries)?;
-        tell("cutting the extract to the municipalities");
-        let cut = extract.cut(&area)?;
-        tell("reading the features of the municipalities");
-        let mut writer = GeoParquetWriter::create(&self.output)?;
-        let mut outside: u64 = 0;
-        let mut not_included: u64 = 0;
-        let mut excluded: u64 = 0;
-        let mut features = cut.features(&rules)?;
+        Ok(Area::merge(&boundaries)?)
+    }
+
+    /// Writes the features of `cut` the map holds to a file, and counts those
+    /// it does not.
+    fn features(
+        cut: &Cut,
+        area: &Area,
+        rules: &Rules,
+    ) -> Result<(GeoParquet, LeftOut), BuildError> {
+        let mut writer = GeoParquetWriter::create()?;
+        let mut left_out = LeftOut::default();
+        let mut features = cut.features(rules)?;
         for (read, feature) in (1_u64..).zip(&mut features) {
             let feature = feature?;
             if read.is_multiple_of(READ_REPORTED) {
                 tell(format_args!("  {read} read"));
             }
             if !area.reaches(&feature) {
-                outside += 1;
+                left_out.outside += 1;
             } else if !rules.include(&feature) {
-                not_included += 1;
+                left_out.not_included += 1;
             } else if rules.exclude(&feature) {
-                excluded += 1;
+                left_out.excluded += 1;
             } else {
                 writer.write(&feature)?;
             }
         }
-        let written = writer.finish()?;
-        tell(format_args!(
-            "left out {outside} features with no node in the area"
-        ));
-        tell(format_args!(
-            "left out {not_included} features the rules do not include"
-        ));
-        tell(format_args!(
-            "left out {excluded} features the rules exclude"
-        ));
-        tell(format_args!(
-            "osmium left out {} objects with geometry errors",
-            features.geometry_errors()
-        ));
-        tell(format_args!(
-            "wrote {written} features to {}",
-            self.output.display()
-        ));
-        Ok(())
+        left_out.geometry_errors = features.geometry_errors();
+        Ok((writer.finish()?, left_out))
     }
 }
 

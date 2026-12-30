@@ -68,3 +68,7 @@ as_conversions = "warn"
 # https://doc.rust-lang.org/cargo/reference/lints.html#unused_dependencies
 [lints.cargo]
 unused_dependencies = "deny"
+
+[dev-dependencies]
+mvt-reader = "2.5.0"
+pmtiles = { version = "0.28.1", default-features = false, features = ["iter"] }

@@ -1,7 +1,7 @@
 //! Features written as `GeoParquet`, the format tylertoo builds tiles from.
 
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
 use arrow_array::builder::{BinaryBuilder, Int64Builder, StringBuilder};
@@ -38,14 +38,27 @@ static SCHEMA: LazyLock<Arc<Schema>> = LazyLock::new(|| {
     ]))
 });
 
+/// A `GeoParquet` file of features, which is removed once dropped.
+#[derive(Debug)]
+pub(crate) struct GeoParquet {
+    file: TempPath,
+    features: usize,
+}
+
+impl GeoParquet {
+    pub(crate) fn path(&self) -> &Path {
+        &self.file
+    }
+
+    /// How many features the file holds.
+    pub(crate) fn features(&self) -> usize {
+        self.features
+    }
+}
+
 /// A `GeoParquet` file being written, one feature at a time.
-///
-/// It is written beside its path and moved there once whole, so a build that
-/// fails leaves the file that was there before it.
 pub(crate) struct GeoParquetWriter {
-    path: PathBuf,
-    /// The file being written, which is removed if it is dropped unfinished.
-    partial: TempPath,
+    file: TempPath,
     writer: ArrowWriter<File>,
     osm_types: StringBuilder,
     osm_ids: Int64Builder,
@@ -59,7 +72,7 @@ pub(crate) struct GeoParquetWriter {
 impl std::fmt::Debug for GeoParquetWriter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GeoParquetWriter")
-            .field("path", &self.path)
+            .field("file", &self.file)
             .field("written", &self.written)
             .finish_non_exhaustive()
     }
@@ -68,53 +81,37 @@ impl std::fmt::Debug for GeoParquetWriter {
 /// Why features cannot be written.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WriteError {
-    #[error("{} cannot be written: {source}", path.display())]
-    Unwritable {
-        path: PathBuf,
-        source: std::io::Error,
-    },
-    #[error("{} cannot be written as Parquet: {source}", path.display())]
-    Parquet { path: PathBuf, source: ParquetError },
+    #[error("a file for the features cannot be made: {0}")]
+    NoFile(std::io::Error),
+    #[error("the features cannot be written as Parquet: {0}")]
+    Parquet(#[from] ParquetError),
     #[error("a feature's geometry cannot be written as WKB: {0}")]
     Wkb(wkb::error::WkbError),
 }
 
 impl GeoParquetWriter {
-    /// Starts the file that [`Self::finish`] puts at `path`.
+    /// Starts a file in the system's directory for temporary files.
     ///
     /// # Errors
     ///
-    /// Returns [`WriteError::Unwritable`] where no file can be created in
-    /// the directory of `path`, and [`WriteError::Parquet`] where its header
-    /// cannot be written.
-    pub(crate) fn create(path: &Path) -> Result<Self, WriteError> {
-        // In the same directory, so that moving it to `path` is a rename.
-        let directory = match path.parent() {
-            Some(parent) if !parent.as_os_str().is_empty() => parent,
-            _ => Path::new("."),
-        };
-        let (file, partial) = tempfile::Builder::new()
-            .prefix(".osm-patina-")
-            .tempfile_in(directory)
-            .map_err(|source| WriteError::Unwritable {
-                path: path.to_path_buf(),
-                source,
-            })?
+    /// Returns [`WriteError::NoFile`] where no file can be created there, and
+    /// [`WriteError::Parquet`] where its header cannot be written.
+    pub(crate) fn create() -> Result<Self, WriteError> {
+        let (file, path) = tempfile::Builder::new()
+            .prefix("osm-patina-")
+            .suffix(".parquet")
+            .tempfile()
+            .map_err(WriteError::NoFile)?
             .into_parts();
         let properties = WriterProperties::builder()
             .set_compression(Compression::ZSTD(ZstdLevel::default()))
             .build();
-        let mut writer = ArrowWriter::try_new(file, Arc::clone(&SCHEMA), Some(properties))
-            .map_err(|source| WriteError::Parquet {
-                path: path.to_path_buf(),
-                source,
-            })?;
+        let mut writer = ArrowWriter::try_new(file, Arc::clone(&SCHEMA), Some(properties))?;
         // The Arrow schema's own metadata reaches only the footer's
         // `ARROW:schema`, which readers that are not Arrow's do not look in.
         writer.append_key_value_metadata(KeyValue::new("geo".to_owned(), GEO.to_owned()));
         Ok(Self {
-            path: path.to_path_buf(),
-            partial,
+            file: path,
             writer,
             osm_types: StringBuilder::new(),
             osm_ids: Int64Builder::new(),
@@ -154,33 +151,18 @@ impl GeoParquetWriter {
         Ok(())
     }
 
-    /// Writes what is held and the file's footer, moves the file to its
-    /// path, replacing any there, and returns how many features it holds.
+    /// Writes what is held and the file's footer.
     ///
     /// # Errors
     ///
-    /// Returns [`WriteError::Parquet`] where what is held or the footer
-    /// cannot be written, and [`WriteError::Unwritable`] where the file
-    /// cannot be moved to its path.
-    pub(crate) fn finish(mut self) -> Result<usize, WriteError> {
+    /// Returns [`WriteError::Parquet`] where either cannot be written.
+    pub(crate) fn finish(mut self) -> Result<GeoParquet, WriteError> {
         self.flush()?;
-        let Self {
-            path,
-            partial,
-            writer,
-            written,
-            ..
-        } = self;
-        if let Err(source) = writer.close() {
-            return Err(WriteError::Parquet { path, source });
-        }
-        partial
-            .persist(&path)
-            .map_err(|error| WriteError::Unwritable {
-                path,
-                source: error.error,
-            })?;
-        Ok(written)
+        self.writer.close()?;
+        Ok(GeoParquet {
+            file: self.file,
+            features: self.written,
+        })
     }
 
     /// Writes the features held as one batch.
@@ -192,21 +174,12 @@ impl GeoParquetWriter {
             Arc::new(self.timestamps.finish()),
             Arc::new(self.geometries.finish()),
         ];
-        let batch = RecordBatch::try_new(Arc::clone(&SCHEMA), columns)
-            .map_err(|source| self.parquet_error(ParquetError::from(source)))?;
-        self.writer
-            .write(&batch)
-            .map_err(|source| self.parquet_error(source))?;
+        let batch =
+            RecordBatch::try_new(Arc::clone(&SCHEMA), columns).map_err(ParquetError::from)?;
+        self.writer.write(&batch)?;
         self.written += self.held;
         self.held = 0;
         Ok(())
-    }
-
-    fn parquet_error(&self, source: ParquetError) -> WriteError {
-        WriteError::Parquet {
-            path: self.path.clone(),
-            source,
-        }
     }
 }
 
@@ -218,9 +191,7 @@ mod tests {
     /// More features than one batch holds are all written, and counted.
     #[test]
     fn features_past_one_batch_are_all_written_and_counted() {
-        let directory = tempfile::tempdir().expect("a directory for the test");
-        let path = directory.path().join("features.parquet");
-        let mut writer = GeoParquetWriter::create(&path).expect("the file is created");
+        let mut writer = GeoParquetWriter::create().expect("the file is created");
         let total = BATCH * 2 + 1;
         for id in 0..total {
             let feature = Feature::from_geojson(&format!(
@@ -229,12 +200,9 @@ mod tests {
             .expect("the line is a feature");
             writer.write(&feature).expect("the feature is written");
         }
-        assert_eq!(
-            writer.finish().expect("the file is finished"),
-            total,
-            "the count"
-        );
-        let file = File::open(&path).expect("the file is at its path");
+        let written = writer.finish().expect("the file is finished");
+        assert_eq!(written.features(), total, "the count");
+        let file = File::open(written.path()).expect("the file is at its path");
         let rows = SerializedFileReader::new(file)
             .expect("the file is Parquet")
             .metadata()

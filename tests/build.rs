@@ -1,14 +1,17 @@
 //! Runs the command that builds the archive, as a developer would.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
-use arrow_array::{Array, BinaryArray, Int64Array, RecordBatch, StringArray};
-use geojson::JsonValue;
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+use geo::{Distance, Euclidean, Translate};
+use geo_types::{Geometry, LineString, Point, Polygon};
+use mvt_reader::Reader;
+use mvt_reader::feature::Value;
+use pmtiles::{PmTilesReader, TileCoord};
 
 /// `tests/fixtures/municipalities.opl` as the PBF file an extract is.
 static EXTRACT: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -52,18 +55,32 @@ fn command_without_rules(extract: &Path, list: &Path) -> Command {
 
 /// Where the command run on the list at `list` writes.
 fn output(list: &Path) -> PathBuf {
-    list.with_extension("parquet")
+    list.with_extension("pmtiles")
 }
 
-/// A feature as the command writes it: its object's type, id, version, and
-/// timestamp in seconds since 1970, and its geometry as WKB.
+/// The zoom at which the archive holds every feature.
+const CLOSEST: u8 = 16;
+
+/// How many steps a tile's grid has to a side.
+const EXTENT: u32 = 65_536;
+
+/// A feature as the archive holds it at the closest zoom: its object's type,
+/// id, version, and timestamp in seconds since 1970, and the piece of it each
+/// tile holds, in steps of the grid from the map's north-western corner.
 #[derive(Debug, PartialEq)]
 struct Written {
     osm_type: String,
     osm_id: i64,
     version: i64,
     timestamp: i64,
-    geometry: Vec<u8>,
+    pieces: Vec<Piece>,
+}
+
+/// What one tile holds of a feature.
+#[derive(Debug, PartialEq)]
+struct Piece {
+    tile: (u32, u32),
+    geometry: Geometry<f64>,
 }
 
 impl Written {
@@ -71,44 +88,175 @@ impl Written {
     fn object(&self) -> (&str, i64, i64, i64) {
         (&self.osm_type, self.osm_id, self.version, self.timestamp)
     }
+
+    /// How many times the tile that holds it most often holds it, which is
+    /// once for a feature written once, however many tiles it reaches.
+    fn times(&self) -> usize {
+        let mut times: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+        for piece in &self.pieces {
+            *times.entry(piece.tile).or_default() += 1;
+        }
+        times.into_values().max().unwrap_or(0)
+    }
+
+    /// What the feature is drawn as.
+    fn kind(&self) -> &'static str {
+        let mut kinds: Vec<_> = self.pieces.iter().map(Piece::kind).collect();
+        kinds.dedup();
+        match kinds[..] {
+            [kind] => kind,
+            _ => panic!("the pieces are not of one kind: {kinds:?}"),
+        }
+    }
+
+    /// Whether the tile at `at`, a longitude and a latitude, holds a vertex of
+    /// the feature there.
+    fn has_vertex(&self, at: (f64, f64)) -> bool {
+        let at = on_grid(at);
+        self.pieces_at(at)
+            .flat_map(Piece::vertices)
+            .any(|vertex| Euclidean.distance(vertex, at) <= STEP)
+    }
+
+    /// Whether the feature's line or outline passes through `at`, a longitude
+    /// and a latitude, in the tile there.
+    fn passes(&self, at: (f64, f64)) -> bool {
+        let at = on_grid(at);
+        self.pieces_at(at)
+            .flat_map(Piece::lines)
+            .any(|line| Euclidean.distance(&at, line) <= STEP)
+    }
+
+    /// The pieces the tile at `at`, a point on the grid, holds.
+    fn pieces_at(&self, at: Point<f64>) -> impl Iterator<Item = &Piece> {
+        let side = f64::from(EXTENT);
+        self.pieces.iter().filter(move |piece| {
+            let holds = |tile: u32, at: f64| {
+                let start = f64::from(tile) * side;
+                (start..start + side).contains(&at)
+            };
+            holds(piece.tile.0, at.x()) && holds(piece.tile.1, at.y())
+        })
+    }
 }
 
-/// The features the command run on the list at `list` wrote.
+impl Piece {
+    fn kind(&self) -> &'static str {
+        match self.geometry {
+            Geometry::Point(_) | Geometry::MultiPoint(_) => "point",
+            Geometry::LineString(_) | Geometry::MultiLineString(_) => "line",
+            Geometry::Polygon(_) | Geometry::MultiPolygon(_) => "area",
+            _ => panic!("no feature of a tile is {:?}", self.geometry),
+        }
+    }
+
+    /// The lines of the piece, or the rings of its areas.
+    fn lines(&self) -> Vec<&LineString<f64>> {
+        fn rings(area: &Polygon<f64>) -> impl Iterator<Item = &LineString<f64>> {
+            std::iter::once(area.exterior()).chain(area.interiors())
+        }
+        match &self.geometry {
+            Geometry::LineString(line) => vec![line],
+            Geometry::MultiLineString(lines) => lines.iter().collect(),
+            Geometry::Polygon(area) => rings(area).collect(),
+            Geometry::MultiPolygon(areas) => areas.iter().flat_map(rings).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn vertices(&self) -> Vec<Point<f64>> {
+        match &self.geometry {
+            Geometry::Point(point) => vec![*point],
+            Geometry::MultiPoint(points) => points.iter().copied().collect(),
+            _ => self
+                .lines()
+                .into_iter()
+                .flat_map(LineString::points)
+                .collect(),
+        }
+    }
+}
+
+/// How far from its place on the map a vertex may be drawn, in steps of the
+/// grid: it is moved to a corner of the step it falls in.
+const STEP: f64 = 1.5;
+
+/// The place on the grid of a longitude and a latitude, by the projection web
+/// maps are drawn in: <https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames>
+fn on_grid((longitude, latitude): (f64, f64)) -> Point<f64> {
+    let side = f64::from(EXTENT) * f64::from(1_u32 << CLOSEST);
+    let y = latitude.to_radians().tan().asinh() / std::f64::consts::PI;
+    Point::new((longitude + 180.0) / 360.0 * side, (1.0 - y) / 2.0 * side)
+}
+
+/// The archive the command run on the list at `list` wrote.
+fn archive(list: &Path) -> PmTilesReader<fs::File> {
+    PmTilesReader::new_with_path(output(list)).expect("the command wrote an archive")
+}
+
+/// The tiles an archive holds.
+fn tiles(archive: &PmTilesReader<fs::File>) -> Vec<TileCoord> {
+    archive
+        .entries()
+        .flat_map(|entry| {
+            let entry = entry.expect("the archive lists its tiles");
+            entry.iter_coords().map(TileCoord::from).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The features the command run on the list at `list` wrote, read from the
+/// tiles of the closest zoom, the pieces of each joined.
 fn written(list: &Path) -> Vec<Written> {
-    let file = fs::File::open(output(list)).expect("the command wrote its output");
-    let batches = ParquetRecordBatchReaderBuilder::try_new(file)
-        .expect("the output is Parquet")
-        .build()
-        .expect("the output can be read");
-    let mut written = Vec::new();
-    for batch in batches {
-        let batch = batch.expect("a batch of the output can be read");
-        let osm_types = column::<StringArray>(&batch, "osm_type");
-        let osm_ids = column::<Int64Array>(&batch, "osm_id");
-        let versions = column::<Int64Array>(&batch, "version");
-        let timestamps = column::<Int64Array>(&batch, "timestamp");
-        let geometries = column::<BinaryArray>(&batch, "geometry");
-        for row in 0..batch.num_rows() {
-            written.push(Written {
-                osm_type: osm_types.value(row).to_owned(),
-                osm_id: osm_ids.value(row),
-                version: versions.value(row),
-                timestamp: timestamps.value(row),
-                geometry: geometries.value(row).to_vec(),
-            });
+    let archive = archive(list);
+    let mut written: BTreeMap<(String, i64, i64, i64), Vec<Piece>> = BTreeMap::new();
+    for tile in tiles(&archive) {
+        if tile.z() != CLOSEST {
+            continue;
+        }
+        let bytes = archive
+            .get_tile_decompressed(tile)
+            .expect("the tile can be read")
+            .expect("the archive holds the tile it lists");
+        let reader = Reader::new(bytes.to_vec()).expect("the tile is a vector tile");
+        for layer in reader.get_layer_metadata().expect("the tile has layers") {
+            assert_eq!(layer.extent, EXTENT, "the steps of the grid to a side");
+            for feature in reader
+                .get_features_as::<f64>(layer.layer_index)
+                .expect("the layer can be read")
+            {
+                let properties = feature.properties.expect("the feature has properties");
+                let integer = |name: &str| match properties.get(name) {
+                    Some(Value::Int(value)) => *value,
+                    other => panic!("{name} is {other:?}"),
+                };
+                let Some(Value::String(osm_type)) = properties.get("osm_type") else {
+                    panic!("a feature has no osm_type: {properties:?}");
+                };
+                let object = (
+                    osm_type.clone(),
+                    integer("osm_id"),
+                    integer("version"),
+                    integer("timestamp"),
+                );
+                let corner = [tile.x(), tile.y()].map(|side| f64::from(side) * f64::from(EXTENT));
+                written.entry(object).or_default().push(Piece {
+                    tile: (tile.x(), tile.y()),
+                    geometry: feature.geometry.translate(corner[0], corner[1]),
+                });
+            }
         }
     }
     written
-}
-
-/// The column of `batch` named `name`, as an array of type `A`.
-fn column<'batch, A: 'static>(batch: &'batch RecordBatch, name: &str) -> &'batch A {
-    batch
-        .column_by_name(name)
-        .unwrap_or_else(|| panic!("the output has no column {name}"))
-        .as_any()
-        .downcast_ref()
-        .unwrap_or_else(|| panic!("the output's column {name} is not of the type expected"))
+        .into_iter()
+        .map(|((osm_type, osm_id, version, timestamp), pieces)| Written {
+            osm_type,
+            osm_id,
+            version,
+            timestamp,
+            pieces,
+        })
+        .collect()
 }
 
 /// Runs `osm-patina build` on the fixture's extract and the list at `list`.
@@ -160,7 +308,8 @@ fn times(written: &[Written], osm_type: &str, osm_id: i64) -> usize {
     written
         .iter()
         .filter(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
-        .count()
+        .map(Written::times)
+        .sum()
 }
 
 /// Writes a municipality list for the test that names it, and returns its path.
@@ -399,14 +548,16 @@ fn a_tagged_ring_outside_the_area_is_not_written_for_the_multipolygon_it_is_of()
     assert_eq!(times(&written, "way", 107), 0, "way 107 lies outside");
 }
 
-/// The geometry, as WKB, of the one feature built from the object of this type
-/// and id.
-fn geometry<'written>(written: &'written [Written], osm_type: &str, osm_id: i64) -> &'written [u8] {
+/// The one feature built from the object of this type and id.
+fn feature<'written>(
+    written: &'written [Written],
+    osm_type: &str,
+    osm_id: i64,
+) -> &'written Written {
     assert_eq!(times(written, osm_type, osm_id), 1, "{osm_type} {osm_id}");
     written
         .iter()
         .find(|feature| feature.osm_type == osm_type && feature.osm_id == osm_id)
-        .map(|feature| feature.geometry.as_slice())
         .expect("it was just counted")
 }
 
@@ -450,8 +601,8 @@ fn an_administrative_boundary_with_a_tag_the_rules_include_is_written() {
 fn a_way_of_an_administrative_boundary_is_written_only_as_the_road_it_is() {
     let written = built("boundary-ways.txt", "Example City\n");
     assert_eq!(times(&written, "way", 1), 0, "way 1 is a boundary alone");
-    let road = geometry(&written, "way", 2);
-    assert_eq!(kind(road), "line", "way 2 is a road");
+    let road = feature(&written, "way", 2);
+    assert_eq!(road.kind(), "line", "way 2 is a road");
 }
 
 /// The tests' own rules with one key added and one removed bring in the one node
@@ -558,15 +709,6 @@ fn an_exclude_with_no_except_leaves_out_every_value_of_its_key() {
     assert_eq!(times(&written, "node", 101), 1, "node 101 has none");
 }
 
-/// The kind of geometry that WKB in little-endian order holds.
-fn kind(wkb: &[u8]) -> &'static str {
-    match wkb.get(..5) {
-        Some([1, 2, 0, 0, 0]) => "line",
-        Some([1, 6, 0, 0, 0]) => "area",
-        _ => panic!("neither a line nor a multipolygon: {wkb:?}"),
-    }
-}
-
 /// Asserts that `written` has each closed way inside Example City once, as what
 /// its tags stand for.
 fn assert_closed_ways_by_their_tags(written: &[Written]) {
@@ -577,7 +719,7 @@ fn assert_closed_ways_by_their_tags(written: &[Written]) {
         (111, "a part of a building", "area"),
     ] {
         assert_eq!(
-            kind(geometry(written, "way", id)),
+            feature(written, "way", id).kind(),
             expected,
             "way {id} is {tagged}"
         );
@@ -592,10 +734,10 @@ fn a_closed_way_is_written_once_as_a_line_or_an_area_by_its_tags() {
 #[test]
 fn a_closed_way_that_says_whether_it_is_an_area_is_written_as_it_says() {
     let written = built("area-tag.txt", "Example City\n");
-    let square = geometry(&written, "way", 112);
-    assert_eq!(kind(square), "area", "way 112 has area=yes");
-    let track = geometry(&written, "way", 113);
-    assert_eq!(kind(track), "line", "way 113 has area=no");
+    let square = feature(&written, "way", 112);
+    assert_eq!(square.kind(), "area", "way 112 has area=yes");
+    let track = feature(&written, "way", 113);
+    assert_eq!(track.kind(), "line", "way 113 has area=no");
 }
 
 /// Way 114 is a coastline and way 110 a meadow, whose keys are areas in these
@@ -608,10 +750,10 @@ fn a_rule_of_a_tag_goes_before_the_rule_of_its_key() {
          area_by_default = [\"natural\", \"landuse\"]\n\
          line_by_default = [\"natural=cliff\", \"natural=coastline\", \"landuse=forest\"]\n",
     );
-    let coastline = geometry(&written, "way", 114);
-    assert_eq!(kind(coastline), "line", "way 114 is a coastline");
-    let meadow = geometry(&written, "way", 110);
-    assert_eq!(kind(meadow), "area", "way 110 is a meadow");
+    let coastline = feature(&written, "way", 114);
+    assert_eq!(coastline.kind(), "line", "way 114 is a coastline");
+    let meadow = feature(&written, "way", 110);
+    assert_eq!(meadow.kind(), "area", "way 110 is a meadow");
 }
 
 /// Way 108 is a footway, and way 110 a fence around a meadow, which these rules
@@ -624,10 +766,10 @@ fn a_rule_of_a_tag_makes_an_area_of_no_other_value_of_its_key() {
          area_by_default = [\"highway=footway\", \"barrier=hedge\"]\n\
          line_by_default = [\"highway\", \"barrier\", \"barrier=wall\"]\n",
     );
-    let footway = geometry(&written, "way", 108);
-    assert_eq!(kind(footway), "area", "way 108 is a footway");
-    let fence = geometry(&written, "way", 110);
-    assert_eq!(kind(fence), "line", "way 110 is a fence");
+    let footway = feature(&written, "way", 108);
+    assert_eq!(footway.kind(), "area", "way 108 is a footway");
+    let fence = feature(&written, "way", 110);
+    assert_eq!(fence.kind(), "line", "way 110 is a fence");
 }
 
 /// osmium takes an empty list of areas for one that every tag is in.
@@ -637,7 +779,7 @@ fn rules_with_no_area_write_a_closed_way_as_a_line() {
         "no-area",
         "[include]\narea_by_default = []\nline_by_default = [\"highway\"]\n",
     );
-    assert_eq!(kind(geometry(&written, "way", 108)), "line", "way 108");
+    assert_eq!(feature(&written, "way", 108).kind(), "line", "way 108");
 }
 
 /// Run from the repository's root, the command finds the rules kept there.
@@ -666,12 +808,20 @@ fn without_rules_given_the_command_builds_by_the_repository_s_own() {
 #[test]
 fn a_way_with_one_node_inside_the_area_is_written_whole() {
     let written = built("way-across.txt", "Example City\n");
-    // Little-endian, type 2 (LineString), two points, then x and y of each.
-    let mut wkb = vec![1, 2, 0, 0, 0, 2, 0, 0, 0];
-    for coordinate in [0.01_f64, 0.03, -0.01, 0.03] {
-        wkb.extend(coordinate.to_le_bytes());
+    let way = feature(&written, "way", 105);
+    for node in [(0.01, 0.03), (-0.01, 0.03)] {
+        assert!(way.has_vertex(node), "way 105 lacks its node at {node:?}");
     }
-    assert_eq!(geometry(&written, "way", 105), wkb, "way 105");
+}
+
+/// Way 118 bends by 5.6 cm at node 138.
+#[test]
+fn a_way_keeps_a_node_almost_on_the_line_between_its_neighbours() {
+    let written = built("bend.txt", "Example City\n");
+    let way = feature(&written, "way", 118);
+    for node in [(0.07, 0.015), (0.071, 0.015_000_5), (0.072, 0.015)] {
+        assert!(way.has_vertex(node), "way 118 lacks its node at {node:?}");
+    }
 }
 
 /// By osmium's default strategy, the ring outside would be missing from the
@@ -679,12 +829,18 @@ fn a_way_with_one_node_inside_the_area_is_written_whole() {
 #[test]
 fn a_multipolygon_with_one_ring_inside_the_area_is_written_whole() {
     let written = built("multipolygon-across.txt", "Example City\n");
-    // Little-endian, type 6 (MultiPolygon), two polygons.
-    let two_polygons = [1, 6, 0, 0, 0, 2, 0, 0, 0];
-    assert!(
-        geometry(&written, "relation", 102).starts_with(&two_polygons),
-        "relation 102 has a ring on each side of the edge"
-    );
+    let wood = feature(&written, "relation", 102);
+    for ring in [
+        [(0.01, 0.06), (0.02, 0.06), (0.02, 0.07)],
+        [(-0.06, 0.06), (-0.04, 0.06), (-0.04, 0.07)],
+    ] {
+        for node in ring {
+            assert!(
+                wood.passes(node),
+                "relation 102 has a ring on each side of the edge, one through {node:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -742,42 +898,33 @@ fn objects_without_a_version_or_a_timestamp_are_written_with_0_for_each() {
     }
 }
 
-/// A point is written as WKB in longitude and latitude, as `GeoParquet` has it.
 #[test]
-fn a_point_is_written_as_wkb_of_its_longitude_and_latitude() {
-    let path = list("point.txt", "Example City\n");
+fn the_archive_holds_tiles_from_zoom_10_to_16() {
+    let path = list("zooms.txt", "Example City\n");
     assert!(build(&path).status.success(), "the build failed");
-    let written = written(&path);
-    let bench = written
-        .iter()
-        .find(|feature| feature.osm_type == "node" && feature.osm_id == 100)
-        .expect("node 100 is written");
-    // Little-endian, type 1 (Point), then x and y.
-    let mut wkb = vec![1, 1, 0, 0, 0];
-    wkb.extend(0.05_f64.to_le_bytes());
-    wkb.extend(0.05_f64.to_le_bytes());
-    assert_eq!(bench.geometry, wkb, "node 100 lies at 0.05, 0.05");
+    let zooms: BTreeSet<u8> = tiles(&archive(&path)).iter().map(TileCoord::z).collect();
+    assert_eq!(zooms, (10..=CLOSEST).collect(), "the zooms");
 }
 
-/// The file says it is `GeoParquet`, and which column holds the geometry, as
-/// tylertoo looks for: <https://geoparquet.org/releases/v1.1.0/>
+/// A feature that reaches over several tiles is in each of them.
 #[test]
-fn the_output_is_geoparquet_with_its_geometry_in_one_column() {
-    let path = list("geo.txt", "Example City\n");
-    assert!(build(&path).status.success(), "the build failed");
-    let file = fs::File::open(output(&path)).expect("the command wrote its output");
-    let reader = ParquetRecordBatchReaderBuilder::try_new(file).expect("the output is Parquet");
-    let geo = reader
-        .metadata()
-        .file_metadata()
-        .key_value_metadata()
-        .and_then(|pairs| pairs.iter().find(|pair| pair.key == "geo"))
-        .and_then(|pair| pair.value.as_deref())
-        .expect("the output has GeoParquet's metadata");
-    let geo: JsonValue = geo.parse().expect("GeoParquet's metadata is JSON");
-    assert_eq!(geo["version"], "1.1.0", "{geo}");
-    assert_eq!(geo["primary_column"], "geometry", "{geo}");
-    assert_eq!(geo["columns"]["geometry"]["encoding"], "WKB", "{geo}");
+fn every_feature_is_once_in_each_tile_it_reaches() {
+    let written = built("once.txt", "Example City\nExample North\nExample West\n");
+    for feature in &written {
+        assert_eq!(feature.times(), 1, "{:?}", feature.object());
+    }
+    assert!(
+        written.iter().any(|feature| feature.pieces.len() > 1),
+        "no feature reaches over several tiles"
+    );
+}
+
+#[test]
+fn a_point_is_written_at_its_longitude_and_latitude() {
+    let written = built("point.txt", "Example City\n");
+    let bench = feature(&written, "node", 100);
+    assert_eq!(bench.kind(), "point", "node 100 is a bench");
+    assert!(bench.has_vertex((0.05, 0.05)), "{bench:?}");
 }
 
 /// A build of a large area takes long enough to look stuck, so the command says
@@ -799,7 +946,7 @@ fn the_command_says_which_stage_it_starts() {
         .expect("the command starts");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
-    let stages: Vec<&str> = said.lines().take(8).collect();
+    let stages: Vec<&str> = said.lines().take(9).collect();
     assert_eq!(
         stages,
         [
@@ -811,7 +958,31 @@ fn the_command_says_which_stage_it_starts() {
             "osmium extract",
             "reading the features of the municipalities",
             "osmium export",
+            "building the tiles",
         ],
+        "{said}"
+    );
+}
+
+/// The tiles may take long, so the command says so before it runs tylertoo.
+#[test]
+fn the_command_says_that_it_builds_the_tiles_before_it_does() {
+    let path = list("tiles-stage.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "tiles-stage",
+                "tiles",
+                "echo stub tiles >&2; exit 1",
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("\nbuilding the tiles\ntylertoo failed: stub tiles\n"),
         "{said}"
     );
 }
@@ -831,15 +1002,26 @@ fn a_build_whose_messages_no_one_reads_to_the_end_still_writes_its_output() {
 }
 
 /// Reading the features takes the longest, so the command also says how far it
-/// has read. The features stand far outside Example City, so none is written.
+/// has read. All but the last stand far outside Example City.
 #[test]
 fn the_command_says_how_many_features_it_has_read_at_each_million() {
     let path = list("millions.txt", "Example City\n");
-    let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[9,9]},"properties":{"@type":"node","@id":1,"@version":1,"@timestamp":1}}"#;
+    let feature = |at: f64| {
+        format!(
+            r#"{{"type":"Feature","geometry":{{"type":"Point","coordinates":[{at},{at}]}},"properties":{{"@type":"node","@id":1,"@version":1,"@timestamp":1,"amenity":"bench"}}}}"#
+        )
+    };
     let output = command(&EXTRACT, &path)
         .env(
             "PATH",
-            stub_export_path("millions", &format!("yes '{feature}' | head -n 1000001")),
+            stub_export_path(
+                "millions",
+                &format!(
+                    "yes '{}' | head -n 1000000; echo '{}'",
+                    feature(9.0),
+                    feature(0.05)
+                ),
+            ),
         )
         .output()
         .expect("the command starts");
@@ -1087,7 +1269,7 @@ fn the_command_reports_how_many_objects_osmium_left_out_with_geometry_errors() {
 #[test]
 fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     let list = list("unwritable-output.txt", "Example City\n");
-    let output_path = scratch("no-such-directory/map.parquet");
+    let output_path = scratch("no-such-directory/map.pmtiles");
     let output = Command::new(env!("CARGO_BIN_EXE_osm-patina"))
         .arg("build")
         .arg("--extract")
@@ -1100,7 +1282,7 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
         .expect("the command starts");
     let said = assert_refused(&output);
     assert!(
-        said.contains("no-such-directory/map.parquet cannot be written"),
+        said.contains("no-such-directory/map.pmtiles cannot be written"),
         "{said}"
     );
 }
@@ -1111,19 +1293,24 @@ fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
     stub_path(name, "--attributes=type,id,version,timestamp", export)
 }
 
-/// A directory holding an `osmium` that passes every call through to the real
+/// A `PATH` as [`stub_path_of`] returns, for `osmium`.
+fn stub_path(name: &str, argument: &str, instead: &str) -> std::ffi::OsString {
+    stub_path_of("osmium", name, argument, instead)
+}
+
+/// A directory holding a `program` that passes every call through to the real
 /// one, except those with `argument` among their arguments, in whose place it
 /// runs the shell commands `instead`, where `$real` is the real one. Returns a
 /// `PATH` that finds it first.
-fn stub_path(name: &str, argument: &str, instead: &str) -> std::ffi::OsString {
+fn stub_path_of(program: &str, name: &str, argument: &str, instead: &str) -> std::ffi::OsString {
     let path_var = std::env::var_os("PATH").expect("the test has a PATH");
     let real = std::env::split_paths(&path_var)
-        .map(|directory| directory.join("osmium"))
+        .map(|directory| directory.join(program))
         .find(|candidate| candidate.is_file())
-        .expect("osmium, which `mise install` installs, is on PATH");
+        .expect("the program, which `mise install` installs, is on PATH");
     let directory = scratch(name);
     fs::create_dir_all(&directory).expect("the stub's directory is created");
-    let stub = directory.join("osmium");
+    let stub = directory.join(program);
     let real = real.display();
     fs::write(
         &stub,
@@ -1173,6 +1360,76 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
         before,
         "the failed build changed the earlier output"
     );
+}
+
+#[test]
+fn where_tylertoo_fails_the_earlier_output_is_left_as_it_was() {
+    let path = list("failing-tiles.txt", "Example City\n");
+    assert!(build(&path).status.success(), "the first build failed");
+    let before = fs::read(output(&path)).expect("the first build wrote an archive");
+    // It fails with half an archive written to the last of its arguments.
+    let failing = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "failing-tiles",
+                "tiles",
+                "for last in \"$@\"; do :; done; echo half > \"$last\"; \
+                 echo 'stub tylertoo: broke off' >&2; exit 1",
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&failing);
+    assert!(
+        said.contains("tylertoo failed: stub tylertoo: broke off"),
+        "{said}"
+    );
+    let after = fs::read(output(&path)).expect("the archive is still there");
+    assert!(after == before, "the failed build changed the archive");
+}
+
+/// The extract is cut only where the tiles can then be built, since cutting a
+/// large area takes long.
+#[test]
+fn without_tylertoo_the_command_says_how_to_install_it_before_it_cuts() {
+    let path = list("no-tylertoo.txt", "Example City\n");
+    // Passes every call through, and leaves its directory with osmium alone.
+    stub_path("no-tylertoo", "no-such-argument", "");
+    let output = command(&EXTRACT, &path)
+        .env("PATH", scratch("no-tylertoo"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("tylertoo, which `mise install` installs, cannot be run"),
+        "{said}"
+    );
+    assert!(!said.contains("cutting the extract"), "{said}");
+}
+
+/// No feature of the fixture has the key `aeroway`.
+#[test]
+fn a_build_with_no_feature_to_write_is_refused_with_what_was_left_out() {
+    let path = list("no-feature-left.txt", "Example City\n");
+    fs::write(output(&path), "an earlier archive").expect("the file is written");
+    let (refused, path) = build_by(
+        "no-feature-left",
+        "[include]\narea_by_default = []\nline_by_default = [\"aeroway\"]\n",
+        "Example City\n",
+    );
+    let said = assert_refused(&refused);
+    assert!(
+        said.contains("no feature is left to build the map from\n"),
+        "{said}"
+    );
+    assert!(
+        said.contains(" features the rules do not include\n"),
+        "{said}"
+    );
+    let after = fs::read(output(&path)).expect("the earlier archive is still there");
+    assert_eq!(after, b"an earlier archive", "the earlier archive changed");
 }
 
 /// What the command says of a build of Example City in which osmium says
