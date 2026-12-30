@@ -1482,6 +1482,107 @@ fn what_osmium_warns_of_while_it_exports_the_features_is_passed_on() {
 }
 
 #[test]
+fn what_tylertoo_warns_of_while_it_builds_the_tiles_is_passed_on() {
+    let path = list("warning-tiles.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "warning-tiles",
+                "tiles",
+                "echo 'WARN: the stub built with a warning' >&2; \"$real\" \"$@\"",
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(
+        said.contains("\nWARN: the stub built with a warning\n"),
+        "{said}"
+    );
+}
+
+/// A build of Example City for which tylertoo builds the tiles and reports
+/// `report`, and the path of its list.
+fn build_reported(name: &str, report: &str) -> (Output, PathBuf) {
+    let path = list(&format!("{name}.txt"), "Example City\n");
+    fs::write(output(&path), "an earlier archive").expect("the file is written");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                name,
+                "tiles",
+                &format!(
+                    "\"$real\" \"$@\" || exit; \
+                     for argument in \"$@\"; do \
+                     [ \"$before\" = --report ] && echo '{report}' > \"$argument\"; \
+                     before=\"$argument\"; done"
+                ),
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    (output, path)
+}
+
+/// The settings leave tylertoo no reason to do either, so where it does, the
+/// map is not what the settings are chosen for.
+#[test]
+fn features_tylertoo_merged_or_left_out_for_a_tile_s_size_are_warned_of() {
+    let (output, path) = build_reported(
+        "merged",
+        r#"{"export":{"merged_features":3,"valve_dropped_features":0}}"#,
+    );
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(
+        said.contains("\nwarning: tylertoo merged features 3 times"),
+        "{said}"
+    );
+    assert!(!said.contains("for a tile's size"), "{said}");
+    assert!(!written(&path).is_empty(), "no feature is written");
+
+    let (output, _) = build_reported(
+        "dropped",
+        r#"{"export":{"merged_features":0,"valve_dropped_features":5}}"#,
+    );
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(
+        said.contains("\nwarning: tylertoo left features out for a tile's size 5 times"),
+        "{said}"
+    );
+    assert!(!said.contains("merged"), "{said}");
+}
+
+#[test]
+fn a_build_as_the_settings_have_it_warns_of_nothing() {
+    let output = build(&list("as-set.txt", "Example City\n"));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(!said.to_lowercase().contains("warn"), "{said}");
+}
+
+/// A later tylertoo may name its counts otherwise, and the build could then not
+/// tell whether to warn.
+#[test]
+fn a_report_that_lacks_a_count_is_refused_and_the_earlier_output_left() {
+    let (refused, path) = build_reported("no-count", r#"{"export":{"merged_features":0}}"#);
+    let said = assert_refused(&refused);
+    assert!(
+        said.contains("tylertoo's report cannot be read: "),
+        "{said}"
+    );
+    assert!(said.contains("valve_dropped_features"), "{said}");
+    let after = fs::read(output(&path)).expect("the earlier archive is still there");
+    assert_eq!(after, b"an earlier archive", "the earlier archive changed");
+}
+
+#[test]
 fn an_exported_line_that_is_no_feature_is_reported_as_one() {
     let path = list("no-feature.txt", "Example City\n");
     let output = command(&EXTRACT, &path)
