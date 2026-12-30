@@ -221,6 +221,7 @@ fn written(list: &Path) -> Vec<Written> {
         let reader = Reader::new(bytes.to_vec()).expect("the tile is a vector tile");
         for layer in reader.get_layer_metadata().expect("the tile has layers") {
             assert_eq!(layer.extent, EXTENT, "the steps of the grid to a side");
+            assert_eq!(layer.name, "features", "the layer the map looks for");
             for feature in reader
                 .get_features_as::<f64>(layer.layer_index)
                 .expect("the layer can be read")
@@ -906,17 +907,26 @@ fn the_archive_holds_tiles_from_zoom_10_to_16() {
     assert_eq!(zooms, (10..=CLOSEST).collect(), "the zooms");
 }
 
-/// A feature that reaches over several tiles is in each of them.
 #[test]
-fn every_feature_is_once_in_each_tile_it_reaches() {
+fn no_tile_holds_a_feature_twice() {
     let written = built("once.txt", "Example City\nExample North\nExample West\n");
     for feature in &written {
         assert_eq!(feature.times(), 1, "{:?}", feature.object());
     }
-    assert!(
-        written.iter().any(|feature| feature.pieces.len() > 1),
-        "no feature reaches over several tiles"
-    );
+}
+
+/// Way 105 runs due west over several tiles.
+#[test]
+fn a_way_is_drawn_in_every_tile_it_crosses() {
+    let written = built("crossed-tiles.txt", "Example City\n");
+    let way = feature(&written, "way", 105);
+    let mut crossed = BTreeSet::new();
+    for step in -99..100 {
+        let at = (f64::from(step) / 10_000.0, 0.03);
+        assert!(way.passes(at), "way 105 is not drawn at {at:?}");
+        crossed.extend(way.pieces_at(on_grid(at)).map(|piece| piece.tile));
+    }
+    assert!(crossed.len() > 2, "way 105 crosses only {crossed:?}");
 }
 
 #[test]
@@ -982,7 +992,7 @@ fn the_command_says_that_it_builds_the_tiles_before_it_does() {
         .expect("the command starts");
     let said = assert_refused(&output);
     assert!(
-        said.contains("\nbuilding the tiles\ntylertoo failed: stub tiles\n"),
+        said.contains("\nbuilding the tiles\ntylertoo failed (exit status: 1): stub tiles\n"),
         "{said}"
     );
 }
@@ -1383,11 +1393,72 @@ fn where_tylertoo_fails_the_earlier_output_is_left_as_it_was() {
         .expect("the command starts");
     let said = assert_refused(&failing);
     assert!(
-        said.contains("tylertoo failed: stub tylertoo: broke off"),
+        said.contains("tylertoo failed (exit status: 1): stub tylertoo: broke off"),
         "{said}"
     );
     let after = fs::read(output(&path)).expect("the archive is still there");
     assert!(after == before, "the failed build changed the archive");
+}
+
+#[test]
+fn where_a_signal_kills_tylertoo_the_signal_is_named() {
+    let path = list("killed-tiles.txt", "Example City\n");
+    let killed = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of("tylertoo", "killed-tiles", "tiles", "kill -9 $$"),
+        )
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&killed);
+    assert!(said.contains("signal: 9"), "{said}");
+}
+
+#[test]
+fn an_output_that_is_a_directory_is_refused_before_the_extract_is_cut() {
+    let path = list("directory-output.txt", "Example City\n");
+    fs::create_dir_all(output(&path)).expect("the directory is created");
+    let refused = build(&path);
+    let said = assert_refused(&refused);
+    assert!(said.contains("cannot be written"), "{said}");
+    assert!(!said.contains("cutting the extract"), "{said}");
+}
+
+/// What a build keeps on disk while it works is cut from the area, and as large
+/// as the map.
+#[test]
+fn a_build_leaves_no_file_but_its_output_whether_or_not_it_fails() {
+    let directory = scratch("leftovers");
+    let _ = fs::remove_dir_all(&directory);
+    let temporary = directory.join("tmp");
+    fs::create_dir_all(&temporary).expect("the directories are created");
+    let path = list("leftovers/list.txt", "Example City\n");
+    let left = || -> Vec<String> {
+        let mut names: Vec<_> = [&directory, &temporary]
+            .into_iter()
+            .flat_map(|directory| fs::read_dir(directory).expect("the directory is read"))
+            .map(|entry| entry.expect("the entry is read").file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let failing = command(&EXTRACT, &path)
+        .env("TMPDIR", &temporary)
+        .env(
+            "PATH",
+            stub_path_of("tylertoo", "leftovers-stub", "tiles", "exit 1"),
+        )
+        .output()
+        .expect("the command starts");
+    assert_refused(&failing);
+    assert_eq!(left(), ["list.txt", "tmp"], "after a build that failed");
+    let built = command(&EXTRACT, &path)
+        .env("TMPDIR", &temporary)
+        .output()
+        .expect("the command starts");
+    assert!(built.status.success(), "the build failed");
+    assert_eq!(left(), ["list.pmtiles", "list.txt", "tmp"], "after a build");
 }
 
 /// The extract is cut only where the tiles can then be built, since cutting a

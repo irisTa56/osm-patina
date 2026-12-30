@@ -1,5 +1,6 @@
 //! Features written as `GeoParquet`, the format tylertoo builds tiles from.
 
+use std::env;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
@@ -78,9 +79,9 @@ struct Row {
 /// Why features cannot be written.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WriteError {
-    #[error("a file for the features cannot be made: {0}")]
+    #[error("no file for the features can be made in {directory}: {0}", directory = env::temp_dir().display())]
     NoFile(std::io::Error),
-    #[error("the features cannot be written as Parquet: {0}")]
+    #[error("the features cannot be written as Parquet in {directory}: {0}", directory = env::temp_dir().display())]
     Parquet(#[from] ParquetError),
     #[error("a feature's geometry cannot be written as WKB: {0}")]
     Wkb(wkb::error::WkbError),

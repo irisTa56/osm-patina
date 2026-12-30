@@ -17,7 +17,6 @@ geojson = "1.0.0"
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
 quick-xml = { version = "0.43.0", features = ["serialize"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }

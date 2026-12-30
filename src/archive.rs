@@ -3,10 +3,11 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 
-use serde::Deserialize;
+use geojson::JsonValue;
 use tempfile::TempDir;
 
 use crate::geoparquet::GeoParquet;
@@ -14,9 +15,9 @@ use crate::messages::tell;
 
 /// How tylertoo builds the tiles.
 ///
-/// Its defaults thin and join features in ways that `dev/decisions/0013` turns
-/// down, so each is set here, and `dev/decisions/0012` sets the zooms and the
-/// grid.
+/// `dev/decisions/0012` sets the zooms and the grid. The rest undo defaults by
+/// which tylertoo joins features, redraws them, or thins points alone, for the
+/// reasons in `dev/decisions/0013`.
 const SETTINGS: &[&str] = &[
     "--min-zoom=10",
     "--max-zoom=16",
@@ -57,28 +58,22 @@ pub(crate) struct Archive {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ArchiveError {
     #[error("{} cannot be written: {source}", path.display())]
-    Unwritable {
-        path: PathBuf,
-        source: std::io::Error,
-    },
+    Unwritable { path: PathBuf, source: io::Error },
     #[error("tylertoo, which `mise install` installs, cannot be run: {0}")]
-    TylertooNotRun(std::io::Error),
-    #[error("tylertoo failed: {stderr}")]
-    TylertooFailed { stderr: String },
+    TylertooNotRun(io::Error),
+    #[error("tylertoo failed ({status}): {stderr}")]
+    TylertooFailed { status: ExitStatus, stderr: String },
     #[error("tylertoo's report cannot be read: {0}")]
-    ReportUnreadable(std::io::Error),
+    ReportUnreadable(io::Error),
+    #[error("tylertoo's report cannot be read: it has no count {0}")]
+    ReportLacks(&'static str),
 }
 
-/// What tylertoo reports of a build, less what is not read here.
-#[derive(Debug, Deserialize)]
+/// What tylertoo reports it did to features as it put them into tiles, counted
+/// once for each tile it did it in. The settings give it no reason to do
+/// either.
+#[derive(Debug)]
 struct Report {
-    export: Export,
-}
-
-/// What tylertoo did to features as it put them into tiles, counted once for
-/// each tile it did it in. The settings give it no reason to do either.
-#[derive(Debug, Deserialize)]
-struct Export {
     merged_features: u64,
     /// Left out of a tile for its size.
     valve_dropped_features: u64,
@@ -86,24 +81,34 @@ struct Export {
 
 impl Report {
     fn read(path: &Path) -> Result<Self, ArchiveError> {
-        let report = fs::read(path).map_err(ArchiveError::ReportUnreadable)?;
-        serde_json::from_slice(&report)
-            .map_err(|error| ArchiveError::ReportUnreadable(error.into()))
+        let report = fs::read_to_string(path).map_err(ArchiveError::ReportUnreadable)?;
+        let report: JsonValue = report
+            .parse()
+            .map_err(|error| ArchiveError::ReportUnreadable(io::Error::other(error)))?;
+        let count = |name: &'static str| {
+            report["export"][name]
+                .as_u64()
+                .ok_or(ArchiveError::ReportLacks(name))
+        };
+        Ok(Self {
+            merged_features: count("merged_features")?,
+            valve_dropped_features: count("valve_dropped_features")?,
+        })
     }
 
     /// Warns of what the settings are there to prevent.
     fn warn(&self) {
-        let Export {
+        let Self {
             merged_features,
             valve_dropped_features,
-        } = self.export;
-        if merged_features > 0 {
+        } = self;
+        if *merged_features > 0 {
             tell(format_args!(
                 "warning: tylertoo merged features {merged_features} times, \
                  counting each tile, so some are not drawn by their own dates"
             ));
         }
-        if valve_dropped_features > 0 {
+        if *valve_dropped_features > 0 {
             tell(format_args!(
                 "warning: tylertoo left features out for a tile's size \
                  {valve_dropped_features} times, counting each tile, whatever their age"
@@ -118,10 +123,17 @@ impl Archive {
     ///
     /// # Errors
     ///
-    /// Returns [`ArchiveError::Unwritable`] where nothing can be written to
-    /// the directory of `path`, and [`ArchiveError::TylertooNotRun`] or
+    /// Returns [`ArchiveError::Unwritable`] where `path` is a directory or
+    /// nothing can be written to the one it is in, and [`ArchiveError::TylertooNotRun`] or
     /// [`ArchiveError::TylertooFailed`] where tylertoo does not run.
     pub(crate) fn create(path: &Path) -> Result<Self, ArchiveError> {
+        let unwritable = |source| ArchiveError::Unwritable {
+            path: path.to_path_buf(),
+            source,
+        };
+        if path.is_dir() {
+            return Err(unwritable(ErrorKind::IsADirectory.into()));
+        }
         let directory = match path.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
@@ -129,10 +141,7 @@ impl Archive {
         let scratch = tempfile::Builder::new()
             .prefix(".osm-patina-")
             .tempdir_in(directory)
-            .map_err(|source| ArchiveError::Unwritable {
-                path: path.to_path_buf(),
-                source,
-            })?;
+            .map_err(unwritable)?;
         tylertoo(&[OsStr::new("--version")])?;
         Ok(Self {
             path: path.to_path_buf(),
@@ -148,8 +157,8 @@ impl Archive {
     ///
     /// Returns [`ArchiveError::TylertooNotRun`] or
     /// [`ArchiveError::TylertooFailed`] where tylertoo does not build it,
-    /// [`ArchiveError::ReportUnreadable`] where its report lacks what is read
-    /// here, and [`ArchiveError::Unwritable`] where the archive cannot be moved
+    /// [`ArchiveError::ReportUnreadable`] or [`ArchiveError::ReportLacks`]
+    /// where its report does not say what is read here, and [`ArchiveError::Unwritable`] where the archive cannot be moved
     /// to its path.
     pub(crate) fn build(self, features: &GeoParquet) -> Result<(), ArchiveError> {
         let built = self.scratch.path().join("features.pmtiles");
@@ -181,6 +190,7 @@ fn tylertoo(args: &[&OsStr]) -> Result<(), ArchiveError> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
         return Err(ArchiveError::TylertooFailed {
+            status: output.status,
             stderr: stderr.trim().to_owned(),
         });
     }
