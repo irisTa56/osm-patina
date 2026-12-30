@@ -1295,6 +1295,7 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
         said.contains("no-such-directory/map.pmtiles cannot be written"),
         "{said}"
     );
+    assert!(!said.contains("cutting the extract"), "{said}");
 }
 
 /// A `PATH` as [`stub_path`] returns, whose `osmium` runs `export` in place of
@@ -1578,6 +1579,13 @@ fn what_tylertoo_warns_of_while_it_builds_the_tiles_is_passed_on() {
 /// A build of Example City for which tylertoo builds the tiles and reports
 /// `report`, and the path of its list.
 fn build_reported(name: &str, report: &str) -> (Output, PathBuf) {
+    build_leaving_report(name, &format!("echo '{report}' > \"$report\""))
+}
+
+/// A build of Example City for which tylertoo builds the tiles, after which the
+/// shell commands `leave` run, where `$report` is the path of its report. With
+/// it comes the path of its list.
+fn build_leaving_report(name: &str, leave: &str) -> (Output, PathBuf) {
     let path = list(&format!("{name}.txt"), "Example City\n");
     fs::write(output(&path), "an earlier archive").expect("the file is written");
     let output = command(&EXTRACT, &path)
@@ -1590,8 +1598,8 @@ fn build_reported(name: &str, report: &str) -> (Output, PathBuf) {
                 &format!(
                     "\"$real\" \"$@\" || exit; \
                      for argument in \"$@\"; do \
-                     [ \"$before\" = --report ] && echo '{report}' > \"$argument\"; \
-                     before=\"$argument\"; done"
+                     [ \"$before\" = --report ] && report=\"$argument\"; \
+                     before=\"$argument\"; done; {leave}"
                 ),
             ),
         )
@@ -1685,6 +1693,23 @@ fn a_report_that_lacks_a_count_is_refused_and_the_earlier_output_left() {
     assert!(said.contains("valve_dropped_features"), "{said}");
     let after = fs::read(output(&path)).expect("the earlier archive is still there");
     assert_eq!(after, b"an earlier archive", "the earlier archive changed");
+}
+
+#[test]
+fn a_report_that_is_not_json_or_not_there_is_refused_and_the_earlier_output_left() {
+    for (name, leave) in [
+        ("no-json", "echo 'no JSON' > \"$report\""),
+        ("no-report", "rm \"$report\""),
+    ] {
+        let (refused, path) = build_leaving_report(name, leave);
+        let said = assert_refused(&refused);
+        assert!(
+            said.contains("tylertoo's report cannot be read: "),
+            "{said}"
+        );
+        let after = fs::read(output(&path)).expect("the earlier archive is still there");
+        assert_eq!(after, b"an earlier archive", "the earlier archive changed");
+    }
 }
 
 #[test]
