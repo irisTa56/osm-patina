@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 
 use geojson::JsonValue;
 use tempfile::TempDir;
@@ -28,8 +28,8 @@ pub(crate) enum ExtractError {
     NoScratch(std::io::Error),
     #[error("osmium, which `mise install` installs, cannot be run: {0}")]
     OsmiumNotRun(std::io::Error),
-    #[error("osmium failed: {stderr}")]
-    OsmiumFailed { stderr: String },
+    #[error("osmium failed ({status}): {stderr}")]
+    OsmiumFailed { status: ExitStatus, stderr: String },
     #[error("what osmium wrote cannot be read: {0}")]
     OutputUnreadable(ReadError),
     #[error("the area to cut to cannot be written for osmium: {0}")]
@@ -209,7 +209,9 @@ impl Iterator for Features {
     fn next(&mut self) -> Option<Self::Item> {
         let lines = self.lines.as_mut()?;
         match lines.next() {
-            Some(Ok(line)) => Some(Feature::from_geojson(&line).map_err(ExtractError::from)),
+            Some(Ok(line)) => {
+                Some(Feature::from_geojson(&line).map_err(|error| self.unreadable(error)))
+            }
             Some(Err(error)) => {
                 self.lines = None;
                 Some(Err(ExtractError::ExportUnreadable(error)))
@@ -233,6 +235,23 @@ impl Features {
         self.geometry_errors
     }
 
+    /// Why the line just read gives no feature, which `error` says, unless it is
+    /// the last and osmium failed: killed as it writes, osmium leaves a line
+    /// unfinished.
+    fn unreadable(&mut self, error: FeatureError) -> ExtractError {
+        let ended = self
+            .lines
+            .as_mut()
+            .is_none_or(|lines| lines.next().is_none());
+        if ended {
+            self.lines = None;
+            if let Err(failed) = self.exit() {
+                return failed;
+            }
+        }
+        error.into()
+    }
+
     /// Waits for osmium, and counts the geometry errors it reported. What else
     /// it said is returned where it failed, and passed on where it succeeded.
     fn exit(&mut self) -> Result<(), ExtractError> {
@@ -250,6 +269,7 @@ impl Features {
             return Ok(());
         }
         Err(ExtractError::OsmiumFailed {
+            status,
             stderr: rest.join("\n").trim().to_owned(),
         })
     }
@@ -265,6 +285,7 @@ fn osmium(args: &[&OsStr]) -> Result<Vec<u8>, ExtractError> {
     // osmium may have written a document with nothing in it before it fails.
     if !output.status.success() {
         return Err(ExtractError::OsmiumFailed {
+            status: output.status,
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         });
     }
