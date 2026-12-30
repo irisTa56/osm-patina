@@ -1074,11 +1074,17 @@ fn an_output_that_cannot_be_written_is_refused_by_its_path() {
     );
 }
 
-/// A directory holding an `osmium` that passes every call through to the real
-/// one, except the final export of the features, in whose place it runs the
-/// shell commands `export`, where `$real` is the real one. Returns a `PATH`
-/// that finds it first.
+/// A `PATH` as [`stub_path`] returns, whose `osmium` runs `export` in place of
+/// the final export of the features.
 fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
+    stub_path(name, "--attributes=type,id,version,timestamp", export)
+}
+
+/// A directory holding an `osmium` that passes every call through to the real
+/// one, except those with `argument` among their arguments, in whose place it
+/// runs the shell commands `instead`, where `$real` is the real one. Returns a
+/// `PATH` that finds it first.
+fn stub_path(name: &str, argument: &str, instead: &str) -> std::ffi::OsString {
     let path_var = std::env::var_os("PATH").expect("the test has a PATH");
     let real = std::env::split_paths(&path_var)
         .map(|directory| directory.join("osmium"))
@@ -1095,8 +1101,8 @@ fn stub_export_path(name: &str, export: &str) -> std::ffi::OsString {
              real='{real}'\n\
              for argument in \"$@\"; do\n\
              \tcase \"$argument\" in\n\
-             \t--attributes=type,id,version,timestamp)\n\
-             \t\t{export}\n\
+             \t{argument})\n\
+             \t\t{instead}\n\
              \t\texit;;\n\
              \tesac\n\
              done\n\
@@ -1136,6 +1142,55 @@ fn a_build_that_fails_leaves_the_earlier_output_as_it_was() {
         before,
         "the failed build changed the earlier output"
     );
+}
+
+/// What the command says of a build of Example City in which osmium says
+/// `warning` where `argument` is among its arguments, and does its work.
+fn said_with_a_warning(name: &str, argument: &str, warning: &str) -> String {
+    let path = list(&format!("{name}.txt"), "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path(
+                name,
+                argument,
+                &format!("echo '{warning}' >&2; \"$real\" \"$@\""),
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{said}");
+    said
+}
+
+#[test]
+fn what_osmium_warns_of_while_it_cuts_the_extract_is_passed_on() {
+    let said = said_with_a_warning(
+        "warning-cut",
+        "--strategy=smart",
+        "WARNING: the stub cut with a warning",
+    );
+    assert!(
+        said.contains("\nWARNING: the stub cut with a warning\n"),
+        "{said}"
+    );
+}
+
+/// The geometry errors osmium reports are counted instead, so they are not
+/// passed on.
+#[test]
+fn what_osmium_warns_of_while_it_exports_the_features_is_passed_on() {
+    let said = said_with_a_warning(
+        "warning-export",
+        "--attributes=type,id,version,timestamp",
+        "WARNING: the stub exported with a warning",
+    );
+    assert!(
+        said.contains("\nWARNING: the stub exported with a warning\n"),
+        "{said}"
+    );
+    assert!(!said.contains("Geometry error: "), "{said}");
 }
 
 #[test]
