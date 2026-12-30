@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, ExitStatus, Stdio};
 
 use geojson::JsonValue;
 use tempfile::TempDir;
@@ -28,8 +28,8 @@ pub(crate) enum ExtractError {
     NoScratch(std::io::Error),
     #[error("osmium, which `mise install` installs, cannot be run: {0}")]
     OsmiumNotRun(std::io::Error),
-    #[error("osmium failed: {stderr}")]
-    OsmiumFailed { stderr: String },
+    #[error("osmium failed ({status}): {stderr}")]
+    OsmiumFailed { status: ExitStatus, stderr: String },
     #[error("what osmium wrote cannot be read: {0}")]
     OutputUnreadable(ReadError),
     #[error("the area to cut to cannot be written for osmium: {0}")]
@@ -190,7 +190,8 @@ impl Cut {
 #[derive(Debug)]
 pub(crate) struct Features {
     child: Child,
-    /// `None` once osmium's output has been read to its end.
+    /// `None` once no more of osmium's output is read, at its end or after a line
+    /// that cannot be read.
     lines: Option<Lines<BufReader<ChildStdout>>>,
     stderr: PathBuf,
     /// Counted once osmium's output has been read to its end.
@@ -208,17 +209,15 @@ impl Iterator for Features {
     /// The next feature, and once osmium's output ends, whether osmium failed.
     fn next(&mut self) -> Option<Self::Item> {
         let lines = self.lines.as_mut()?;
-        match lines.next() {
-            Some(Ok(line)) => Some(Feature::from_geojson(&line).map_err(ExtractError::from)),
-            Some(Err(error)) => {
-                self.lines = None;
-                Some(Err(ExtractError::ExportUnreadable(error)))
-            }
-            None => {
-                self.lines = None;
-                self.exit().err().map(Err)
-            }
-        }
+        let Some(line) = lines.next() else {
+            self.lines = None;
+            return self.exit().err().map(Err);
+        };
+        Some(
+            line.map_err(ExtractError::ExportUnreadable)
+                .and_then(|line| Ok(Feature::from_geojson(&line)?))
+                .map_err(|error| self.reason(error)),
+        )
     }
 }
 
@@ -231,6 +230,20 @@ impl Features {
     /// with no way among its members.
     pub(crate) fn geometry_errors(&self) -> usize {
         self.geometry_errors
+    }
+
+    /// Why the export cannot be read on from a line, which `error` says, unless
+    /// that line is the last and osmium failed: killed as it writes, osmium
+    /// leaves a line, or a character, unfinished. No feature is read after it.
+    fn reason(&mut self, error: ExtractError) -> ExtractError {
+        let last = self
+            .lines
+            .take()
+            .is_none_or(|mut lines| lines.next().is_none());
+        if last && let Err(failed) = self.exit() {
+            return failed;
+        }
+        error
     }
 
     /// Waits for osmium, and counts the geometry errors it reported. What else
@@ -250,6 +263,7 @@ impl Features {
             return Ok(());
         }
         Err(ExtractError::OsmiumFailed {
+            status,
             stderr: rest.join("\n").trim().to_owned(),
         })
     }
@@ -265,6 +279,7 @@ fn osmium(args: &[&OsStr]) -> Result<Vec<u8>, ExtractError> {
     // osmium may have written a document with nothing in it before it fails.
     if !output.status.success() {
         return Err(ExtractError::OsmiumFailed {
+            status: output.status,
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         });
     }

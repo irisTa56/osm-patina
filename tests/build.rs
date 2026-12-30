@@ -1712,11 +1712,59 @@ fn a_report_that_is_not_json_or_not_there_is_refused_and_the_earlier_output_left
     }
 }
 
+/// osmium runs to its end in some calls, and is read as it writes in the final
+/// export, where it may be killed in the middle of a line, or of a character.
+#[test]
+fn where_a_signal_kills_osmium_the_signal_is_named() {
+    let export = "--attributes=type,id,version,timestamp";
+    for (name, argument, instead) in [
+        ("killed-cut", "--strategy=smart", "kill -9 $$"),
+        ("killed-export", export, "kill -9 $$"),
+        (
+            "killed-in-a-line",
+            export,
+            "printf '{\"type\":'; kill -9 $$",
+        ),
+        (
+            "killed-in-a-character",
+            export,
+            "printf '\\343'; kill -9 $$",
+        ),
+    ] {
+        let path = list(&format!("{name}.txt"), "Example City\n");
+        let killed = command(&EXTRACT, &path)
+            .env("PATH", stub_path(name, argument, instead))
+            .output()
+            .expect("the command starts");
+        let said = assert_refused(&killed);
+        assert!(said.contains("osmium failed (signal: 9"), "{name}: {said}");
+    }
+}
+
 #[test]
 fn an_exported_line_that_is_no_feature_is_reported_as_one() {
     let path = list("no-feature.txt", "Example City\n");
     let output = command(&EXTRACT, &path)
         .env("PATH", stub_export_path("no-feature", "echo '{}'"))
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(
+        said.contains("osmium exported a line that is not a feature: "),
+        "{said}"
+    );
+}
+
+/// osmium then fails too, since the command stops reading what it writes, which
+/// is more than a pipe holds here. The line is the reason all the same.
+#[test]
+fn a_line_that_is_no_feature_is_the_reason_though_osmium_writes_on() {
+    let path = list("writes-on.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("writes-on", "yes '{}' | head -n 200000"),
+        )
         .output()
         .expect("the command starts");
     let said = assert_refused(&output);
