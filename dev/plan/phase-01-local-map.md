@@ -194,7 +194,9 @@ A mapper looking at the window sees which features have gone longest without one
 - **tylertoo**: building the area's features into a PMTiles archive ([0009](../decisions/0009-tylertoo-builds-the-tiles.md)), declared in `mise.toml` at its latest release, which was 0.9.2 on 2026-12-23, and installed by `mise install` through the `github` backend, from the binaries its releases attach.
 - **Rust toolchain**: building and testing the program, declared in `mise.toml` at its latest release.
 - **eframe 0.36 with egui and eframe's wgpu backend, on by default in 0.36.2, and walkers 0.61 with its `mvt` feature**: the window, and the map in it ([0004](../decisions/0004-map-drawn-in-rust-in-a-native-window.md)).
-- **The `pmtiles` and `mvt-reader` crates, at the releases walkers 0.61 depends on**: reading the archive's tiles ([0008](../decisions/0008-one-archive-of-tiles-for-the-whole-area.md)).
+- **The `pmtiles` crate 0.28 and the `mvt-reader` crate 2.5**: reading the archive's tiles ([0008](../decisions/0008-one-archive-of-tiles-for-the-whole-area.md)).
+  - `pmtiles` 0.28.1 reads an archive without an async runtime (`src/sync_reader.rs`), where 0.24.1, of the 0.24 releases walkers 0.61.0 takes, has only an async reader (`src/lib.rs`), so the program needs no runtime for it. Read 2026-12-30.
+  - walkers 0.61.0 depends on `pmtiles` only with its feature of that name, which the program does not use, so no second release of it is built (its `Cargo.toml`, read 2026-12-30).
 - **Other Rust crates** the program itself depends on, chosen while building, for these purposes only, with crates that only its tests use left to the building session:
   - parsing the commands' arguments,
   - reading osmium-tool's export and the rules of R011, and writing the GeoParquet tylertoo reads,
