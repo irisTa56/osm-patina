@@ -149,7 +149,8 @@ impl Archive {
     /// Returns [`ArchiveError::TylertooNotRun`] or
     /// [`ArchiveError::TylertooFailed`] where tylertoo does not build it,
     /// [`ArchiveError::ReportUnreadable`] where its report lacks what is read
-    /// here, and [`ArchiveError::Unwritable`] where the archive cannot be moved to its path.
+    /// here, and [`ArchiveError::Unwritable`] where the archive cannot be moved
+    /// to its path.
     pub(crate) fn build(self, features: &GeoParquet) -> Result<(), ArchiveError> {
         let built = self.scratch.path().join("features.pmtiles");
         let report = self.scratch.path().join("report.json");

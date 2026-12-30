@@ -950,6 +950,7 @@ dependencies = [
  "arrow-array",
  "arrow-schema",
  "clap",
+ "fast_hilbert",
  "geo",
  "geo-types",
  "geojson",

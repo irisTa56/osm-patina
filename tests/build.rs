@@ -1567,6 +1567,40 @@ fn a_build_as_the_settings_have_it_warns_of_nothing() {
     assert!(!said.to_lowercase().contains("warn"), "{said}");
 }
 
+/// tylertoo expects features near each other to follow each other, and warns
+/// where they do not. It judges only some 500 features and more, so osmium is
+/// made to export that many benches, each far from the one before it.
+#[test]
+fn features_exported_in_no_order_of_place_are_built_without_a_warning() {
+    let path = list("scattered.txt", "Example City\n");
+    let benches: Vec<String> = (0..1000_u32)
+        .map(|id| {
+            let along = |step: u32| f64::from(id * step % 1000 + 1) / 10_100.0;
+            format!(
+                "{{\"type\":\"Feature\",\"geometry\":{{\"type\":\"Point\",\"coordinates\":[{},{}]}},\
+                 \"properties\":{{\"@type\":\"node\",\"@id\":{},\"@version\":1,\"@timestamp\":1,\
+                 \"amenity\":\"bench\"}}}}",
+                along(383),
+                along(617),
+                id + 1
+            )
+        })
+        .collect();
+    let export = scratch("scattered.geojsonseq");
+    fs::write(&export, benches.join("\n")).expect("the features are written");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("scattered", &format!("cat '{}'", export.display())),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(!said.to_lowercase().contains("warn"), "{said}");
+    assert_eq!(written(&path).len(), 1000, "the benches written");
+}
+
 /// A later tylertoo may name its counts otherwise, and the build could then not
 /// tell whether to warn.
 #[test]

@@ -1,5 +1,6 @@
 //! A feature osmium builds from one OSM object of an extract.
 
+use geo::BoundingRect;
 use geojson::{JsonObject, JsonValue};
 
 /// A feature, with the type, id, version, and timestamp of the object it was
@@ -96,5 +97,27 @@ impl Feature {
 
     pub(crate) fn geometry(&self) -> &geo_types::Geometry {
         &self.geometry
+    }
+
+    /// Where the middle of the feature's bounding box comes along a Hilbert
+    /// curve over the whole of longitude and latitude, by which features in
+    /// order lie near those before and after them. 0 where it has no position.
+    pub(crate) fn along_hilbert_curve(&self) -> u64 {
+        /// The step of a curve of order 32 that `share` of a side falls in.
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a share from 0 to 1 gives a step within u32, and `as` keeps any other there"
+        )]
+        fn step(share: f64) -> u32 {
+            (share * f64::from(u32::MAX)) as u32
+        }
+        self.geometry.bounding_rect().map_or(0, |bounds| {
+            let middle = bounds.center();
+            let x = step((middle.x + 180.0) / 360.0);
+            let y = step((middle.y + 90.0) / 180.0);
+            fast_hilbert::xy2h(x, y, 32)
+        })
     }
 }

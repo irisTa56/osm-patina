@@ -191,7 +191,7 @@ impl Build {
         area: &Area,
         rules: &Rules,
     ) -> Result<(GeoParquet, LeftOut), BuildError> {
-        let mut writer = GeoParquetWriter::create()?;
+        let mut writer = GeoParquetWriter::default();
         let mut left_out = LeftOut::default();
         let mut features = cut.features(rules)?;
         for (read, feature) in (1_u64..).zip(&mut features) {
@@ -206,7 +206,7 @@ impl Build {
             } else if rules.exclude(&feature) {
                 left_out.excluded += 1;
             } else {
-                writer.write(&feature)?;
+                writer.add(&feature)?;
             }
         }
         left_out.geometry_errors = features.geometry_errors();
