@@ -208,19 +208,15 @@ impl Iterator for Features {
     /// The next feature, and once osmium's output ends, whether osmium failed.
     fn next(&mut self) -> Option<Self::Item> {
         let lines = self.lines.as_mut()?;
-        match lines.next() {
-            Some(Ok(line)) => {
-                Some(Feature::from_geojson(&line).map_err(|error| self.unreadable(error)))
-            }
-            Some(Err(error)) => {
-                self.lines = None;
-                Some(Err(ExtractError::ExportUnreadable(error)))
-            }
-            None => {
-                self.lines = None;
-                self.exit().err().map(Err)
-            }
-        }
+        let Some(line) = lines.next() else {
+            self.lines = None;
+            return self.exit().err().map(Err);
+        };
+        Some(
+            line.map_err(ExtractError::ExportUnreadable)
+                .and_then(|line| Ok(Feature::from_geojson(&line)?))
+                .map_err(|error| self.reason(error)),
+        )
     }
 }
 
@@ -235,21 +231,18 @@ impl Features {
         self.geometry_errors
     }
 
-    /// Why the line just read gives no feature, which `error` says, unless it is
-    /// the last and osmium failed: killed as it writes, osmium leaves a line
-    /// unfinished.
-    fn unreadable(&mut self, error: FeatureError) -> ExtractError {
-        let ended = self
+    /// Why the export cannot be read on from a line, which `error` says, unless
+    /// that line is the last and osmium failed: killed as it writes, osmium
+    /// leaves a line, or a character, unfinished. No feature is read after it.
+    fn reason(&mut self, error: ExtractError) -> ExtractError {
+        let last = self
             .lines
-            .as_mut()
-            .is_none_or(|lines| lines.next().is_none());
-        if ended {
-            self.lines = None;
-            if let Err(failed) = self.exit() {
-                return failed;
-            }
+            .take()
+            .is_none_or(|mut lines| lines.next().is_none());
+        if last && let Err(failed) = self.exit() {
+            return failed;
         }
-        error.into()
+        error
     }
 
     /// Waits for osmium, and counts the geometry errors it reported. What else
