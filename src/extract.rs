@@ -190,7 +190,8 @@ impl Cut {
 #[derive(Debug)]
 pub(crate) struct Features {
     child: Child,
-    /// `None` once osmium's output has been read to its end.
+    /// `None` once no more of osmium's output is read, at its end or after a line
+    /// that cannot be read.
     lines: Option<Lines<BufReader<ChildStdout>>>,
     stderr: PathBuf,
     /// Counted once osmium's output has been read to its end.
