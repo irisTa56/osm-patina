@@ -3,7 +3,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
 use arrow_array::{Array, BinaryArray, Int64Array, RecordBatch, StringArray};
@@ -781,22 +781,53 @@ fn the_output_is_geoparquet_with_its_geometry_in_one_column() {
 }
 
 /// A build of a large area takes long enough to look stuck, so the command says
-/// what it is doing.
+/// what it is doing as it starts on it, here seen among the calls to osmium
+/// each stage makes.
 #[test]
-fn the_command_says_which_stage_it_is_at() {
-    let output = build(&list("stages.txt", "Example City\n"));
-    assert!(output.status.success(), "the build failed");
+fn the_command_says_which_stage_it_starts() {
+    let path = list("stages.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path(
+                "stages",
+                "--no-progress",
+                "echo \"osmium $1\" >&2; \"$real\" \"$@\"",
+            ),
+        )
+        .output()
+        .expect("the command starts");
     let said = String::from_utf8_lossy(&output.stderr);
-    let stages: Vec<&str> = said.lines().take(3).collect();
+    assert!(output.status.success(), "{said}");
+    let stages: Vec<&str> = said.lines().take(8).collect();
     assert_eq!(
         stages,
         [
             "reading the boundaries of the municipalities",
+            "osmium tags-filter",
+            "osmium tags-filter",
+            "osmium export",
             "cutting the extract to the municipalities",
+            "osmium extract",
             "reading the features of the municipalities",
+            "osmium export",
         ],
         "{said}"
     );
+}
+
+/// Such as `head`, or a pager closed early.
+#[test]
+fn a_build_whose_messages_no_one_reads_to_the_end_still_writes_its_output() {
+    let path = list("unread.txt", "Example City\n");
+    let mut child = command(&EXTRACT, &path)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the command starts");
+    drop(child.stderr.take());
+    let status = child.wait().expect("the command ends");
+    assert!(status.success(), "{status}");
+    assert!(!written(&path).is_empty(), "no feature is written");
 }
 
 /// Reading the features takes the longest, so the command also says how far it

@@ -12,6 +12,7 @@ use tempfile::TempDir;
 use crate::area::Area;
 use crate::boundaries::{Boundaries, ReadError};
 use crate::feature::{Feature, FeatureError};
+use crate::messages::tell;
 use crate::rules::Rules;
 
 /// A regional extract on disk, in a format osmium reads.
@@ -244,7 +245,7 @@ impl Features {
         self.geometry_errors = errors.len();
         if status.success() {
             for line in rest {
-                eprintln!("{line}");
+                tell(line);
             }
             return Ok(());
         }
@@ -267,6 +268,8 @@ fn osmium(args: &[&OsStr]) -> Result<Vec<u8>, ExtractError> {
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
         });
     }
-    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+    for line in String::from_utf8_lossy(&output.stderr).lines() {
+        tell(line);
+    }
     Ok(output.stdout)
 }
