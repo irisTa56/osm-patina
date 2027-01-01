@@ -9,6 +9,7 @@ mod feature;
 mod geoparquet;
 mod messages;
 mod municipality_list;
+mod object;
 mod rules;
 
 use std::fmt::{self, Display, Formatter};

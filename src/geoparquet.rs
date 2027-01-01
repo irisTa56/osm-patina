@@ -14,6 +14,7 @@ use parquet::file::properties::WriterProperties;
 use tempfile::TempPath;
 
 use crate::feature::Feature;
+use crate::object::Object;
 
 /// The `GeoParquet` 1.1 metadata of the one geometry column, as WKB in
 /// longitude and latitude, which a missing `crs` stands for:
@@ -68,8 +69,7 @@ pub(crate) struct GeoParquetWriter {
 struct Row {
     /// What the rows are sorted by.
     along_hilbert_curve: u64,
-    osm_type: String,
-    osm_id: i64,
+    object: Object,
     version: i64,
     timestamp: i64,
     /// As WKB.
@@ -106,8 +106,7 @@ impl GeoParquetWriter {
         .map_err(WriteError::Wkb)?;
         self.rows.push(Row {
             along_hilbert_curve: feature.along_hilbert_curve(),
-            osm_type: feature.osm_type().to_owned(),
-            osm_id: feature.osm_id(),
+            object: feature.object(),
             version: feature.version(),
             timestamp: feature.timestamp(),
             geometry,
@@ -153,10 +152,10 @@ impl GeoParquetWriter {
 fn batch(rows: &[Row]) -> Result<RecordBatch, ParquetError> {
     let columns: Vec<ArrayRef> = vec![
         Arc::new(StringArray::from_iter_values(
-            rows.iter().map(|row| &row.osm_type),
+            rows.iter().map(|row| row.object.osm_type().name()),
         )),
         Arc::new(Int64Array::from_iter_values(
-            rows.iter().map(|row| row.osm_id),
+            rows.iter().map(|row| row.object.id()),
         )),
         Arc::new(Int64Array::from_iter_values(
             rows.iter().map(|row| row.version),

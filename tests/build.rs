@@ -1755,6 +1755,22 @@ fn an_exported_line_that_is_no_feature_is_reported_as_one() {
     );
 }
 
+/// OSM has nodes, ways, and relations alone.
+#[test]
+fn an_exported_feature_of_no_type_osm_has_is_refused_by_its_type() {
+    let path = list("no-such-type.txt", "Example City\n");
+    let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[0.05,0.05]},"properties":{"@type":"changeset","@id":1,"@version":1,"@timestamp":1,"amenity":"bench"}}"#;
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("no-such-type", &format!("echo '{feature}'")),
+        )
+        .output()
+        .expect("the command starts");
+    let said = assert_refused(&output);
+    assert!(said.contains("has the type changeset"), "{said}");
+}
+
 /// osmium then fails too, since the command stops reading what it writes, which
 /// is more than a pipe holds here. The line is the reason all the same.
 #[test]

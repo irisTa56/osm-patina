@@ -3,12 +3,13 @@
 use geo::BoundingRect;
 use geojson::{JsonObject, JsonValue};
 
-/// A feature, with the type, id, version, and timestamp of the object it was
-/// built from.
+use crate::object::{Object, ObjectType};
+
+/// A feature, with the object it was built from, and that object's version and
+/// timestamp.
 #[derive(Debug)]
 pub(crate) struct Feature {
-    osm_type: String,
-    osm_id: i64,
+    object: Object,
     /// 0 where the object has none, as OSM's versions start at 1.
     version: i64,
     /// Seconds since 1970, and 0 where the object has none, as OSM's
@@ -27,6 +28,8 @@ pub(crate) enum FeatureError {
     NotGeoJson(geojson::Error),
     #[error("a feature has no {0}")]
     Lacking(&'static str),
+    #[error("a feature has the type {0}, which no OSM object has")]
+    NoSuchType(String),
     #[error("a feature's geometry cannot be read: {0}")]
     Geometry(geojson::Error),
 }
@@ -41,8 +44,9 @@ impl Feature {
     ///
     /// Returns [`FeatureError::NotGeoJson`] where the line is not a `GeoJSON`
     /// feature, [`FeatureError::Lacking`] where it lacks one of the
-    /// attributes or its geometry, and [`FeatureError::Geometry`] where its
-    /// geometry is not one `geo-types` represents.
+    /// attributes or its geometry, [`FeatureError::NoSuchType`] where its type
+    /// is none OSM has, and [`FeatureError::Geometry`] where its geometry is
+    /// not one `geo-types` represents.
     pub(crate) fn from_geojson(line: &str) -> Result<Self, FeatureError> {
         let feature: geojson::Feature = line.parse().map_err(FeatureError::NotGeoJson)?;
         let integer = |key: &'static str| {
@@ -54,9 +58,10 @@ impl Feature {
         let osm_type = feature
             .property("@type")
             .and_then(JsonValue::as_str)
-            .ok_or(FeatureError::Lacking("@type"))?
-            .to_owned();
-        let osm_id = integer("@id")?;
+            .ok_or(FeatureError::Lacking("@type"))?;
+        let osm_type = ObjectType::from_name(osm_type)
+            .ok_or_else(|| FeatureError::NoSuchType(osm_type.to_owned()))?;
+        let object = Object::new(osm_type, integer("@id")?);
         let version = integer("@version")?;
         let timestamp = integer("@timestamp")?;
         let geometry = feature
@@ -65,8 +70,7 @@ impl Feature {
             .try_into()
             .map_err(FeatureError::Geometry)?;
         Ok(Self {
-            osm_type,
-            osm_id,
+            object,
             version,
             timestamp,
             geometry,
@@ -74,12 +78,9 @@ impl Feature {
         })
     }
 
-    pub(crate) fn osm_type(&self) -> &str {
-        &self.osm_type
-    }
-
-    pub(crate) fn osm_id(&self) -> i64 {
-        self.osm_id
+    /// The object the feature was built from.
+    pub(crate) fn object(&self) -> Object {
+        self.object
     }
 
     pub(crate) fn version(&self) -> i64 {
