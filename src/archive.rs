@@ -23,15 +23,13 @@ use crate::object::{Object, ObjectType};
 /// for what tylertoo drops there.
 pub(crate) const CLOSEST_ZOOM: u8 = 16;
 
-/// How tylertoo builds the tiles.
+/// How tylertoo builds the tiles, up to [`CLOSEST_ZOOM`].
 ///
 /// `dev/decisions/0012` sets the zooms and the grid. The rest undo defaults by
 /// which tylertoo joins features, redraws them, or thins points alone, for the
 /// reasons in `dev/decisions/0013`.
 const SETTINGS: &[&str] = &[
     "--min-zoom=10",
-    // `CLOSEST_ZOOM`.
-    "--max-zoom=16",
     // Steps to a side of a tile, finer than OSM's coordinates at zoom 16.
     "--extent=65536",
     // A line keeps the vertices that lie almost on the line between their
@@ -233,9 +231,11 @@ impl Archive {
     pub(crate) fn build(self, features: &GeoParquet) -> Result<BuiltArchive, ArchiveError> {
         let built = self.scratch.path().join("features.pmtiles");
         let report = self.scratch.path().join("report.json");
+        let max_zoom = format!("--max-zoom={CLOSEST_ZOOM}");
         let mut args = vec![OsStr::new("tiles"), OsStr::new("--quiet")];
         args.extend(SETTINGS.iter().map(OsStr::new));
         args.extend([
+            OsStr::new(&max_zoom),
             OsStr::new("--report"),
             report.as_os_str(),
             features.path().as_os_str(),

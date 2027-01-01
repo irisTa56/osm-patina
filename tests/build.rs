@@ -1833,6 +1833,35 @@ fn missing_features_are_reported_in_order_and_counted_by_type() {
     );
 }
 
+/// tylertoo is made to stop at zoom 15, which then holds every feature.
+#[test]
+fn a_feature_held_only_further_out_than_zoom_16_is_reported_missing() {
+    let path = list("further-out.txt", "Example City\n");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "further-out",
+                "tiles",
+                "for argument in \"$@\"; do shift; \
+                 [ \"$argument\" = --max-zoom=16 ] && argument=--max-zoom=15; \
+                 set -- \"$@\" \"$argument\"; done; \"$real\" \"$@\"",
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let zooms: BTreeSet<u8> = tiles(&archive(&path)).iter().map(TileCoord::z).collect();
+    assert_eq!(zooms, (10..=15).collect(), "the zooms");
+    let reported = reported_missing(&said).len();
+    assert!(
+        said.contains(&format!("\nwrote {reported} features to ")),
+        "{said}"
+    );
+}
+
 /// The build could not tell what such tiles lack. In the first archive the tiles
 /// are cut off, and in the second the features do not say their `osm_type`,
 /// which tylertoo names their layers by instead.
