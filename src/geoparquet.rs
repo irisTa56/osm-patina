@@ -42,7 +42,8 @@ static SCHEMA: LazyLock<Arc<Schema>> = LazyLock::new(|| {
 #[derive(Debug)]
 pub(crate) struct GeoParquet {
     file: TempPath,
-    features: usize,
+    /// In their own order, not the file's.
+    objects: Vec<Object>,
 }
 
 impl GeoParquet {
@@ -52,7 +53,12 @@ impl GeoParquet {
 
     /// How many features the file holds.
     pub(crate) fn features(&self) -> usize {
-        self.features
+        self.objects.len()
+    }
+
+    /// The objects the features were built from, in order.
+    pub(crate) fn objects(&self) -> &[Object] {
+        &self.objects
     }
 }
 
@@ -141,9 +147,11 @@ impl GeoParquetWriter {
             writer.write(&batch(rows)?)?;
         }
         writer.close()?;
+        let mut objects: Vec<Object> = self.rows.iter().map(|row| row.object).collect();
+        objects.sort_unstable();
         Ok(GeoParquet {
             file: path,
-            features: self.rows.len(),
+            objects,
         })
     }
 }

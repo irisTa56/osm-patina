@@ -7,10 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::LazyLock;
 
+use arrow_array::cast::AsArray;
+use arrow_array::types::Int64Type;
 use geo::{Distance, Euclidean, Translate};
 use geo_types::{Geometry, LineString, Point, Polygon};
 use mvt_reader::Reader;
 use mvt_reader::feature::Value;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReader;
 use pmtiles::{PmTilesReader, TileCoord};
 
 /// `tests/fixtures/municipalities.opl` as the PBF file an extract is.
@@ -956,7 +959,7 @@ fn the_command_says_which_stage_it_starts() {
         .expect("the command starts");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
-    let stages: Vec<&str> = said.lines().take(9).collect();
+    let stages: Vec<&str> = said.lines().take(10).collect();
     assert_eq!(
         stages,
         [
@@ -969,6 +972,7 @@ fn the_command_says_which_stage_it_starts() {
             "reading the features of the municipalities",
             "osmium export",
             "building the tiles",
+            "reading zoom 16 back",
         ],
         "{said}"
     );
@@ -1678,6 +1682,204 @@ fn features_exported_in_no_order_of_place_are_built_without_a_warning() {
     assert!(output.status.success(), "{said}");
     assert!(!said.to_lowercase().contains("warn"), "{said}");
     assert_eq!(written(&path).len(), 1000, "the benches written");
+}
+
+/// The objects of the features in the `GeoParquet` file at `path`, each as in its
+/// URL on openstreetmap.org, such as `way/120`.
+fn objects_given(path: &Path) -> BTreeSet<String> {
+    let file = fs::File::open(path).expect("the file is opened");
+    ParquetRecordBatchReader::try_new(file, 1024)
+        .expect("the file is Parquet")
+        .flat_map(|batch| {
+            let batch = batch.expect("the rows are read");
+            let column = |name| batch.column_by_name(name).expect("the column is there");
+            let types = column("osm_type").as_string::<i32>();
+            let ids = column("osm_id").as_primitive::<Int64Type>();
+            types
+                .iter()
+                .zip(ids)
+                .map(|(osm_type, id)| {
+                    let (osm_type, id) = osm_type.zip(id).expect("no value is null");
+                    format!("{osm_type}/{id}")
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The shell commands that run tylertoo on its arguments once its input is
+/// copied to `copy`.
+fn copying_input(copy: &Path) -> String {
+    format!(
+        "for argument in \"$@\"; do case \"$argument\" in \
+         *.parquet) cp \"$argument\" '{}';; esac; done; \"$real\" \"$@\"",
+        copy.display()
+    )
+}
+
+/// The objects the command names as missing from zoom 16, in its order.
+fn reported_missing(said: &str) -> Vec<&str> {
+    said.lines()
+        .filter_map(|line| line.strip_prefix("zoom 16 lacks "))
+        .filter(|missing| missing.contains('/'))
+        .collect()
+}
+
+/// What tylertoo was given and the tiles do not hold is worked out here from
+/// both, so that the report is held against what is missing and not against
+/// what was missing once. Were nothing missing, the report would go unchecked:
+/// the fixture then needs an area that tylertoo drops.
+#[test]
+fn every_feature_missing_from_zoom_16_is_reported_and_no_other() {
+    let path = list("missing.txt", "Example City\nExample North\nExample West\n");
+    let given = scratch("missing-given.parquet");
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of("tylertoo", "missing", "tiles", &copying_input(&given)),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let held: BTreeSet<String> = written(&path)
+        .iter()
+        .map(|feature| format!("{}/{}", feature.osm_type, feature.osm_id))
+        .collect();
+    let given = objects_given(&given);
+    let missing: Vec<&String> = given.difference(&held).collect();
+    assert!(!missing.is_empty(), "zoom 16 holds all of {given:?}");
+    let mut reported = reported_missing(&said);
+    reported.sort_unstable();
+    assert_eq!(reported, missing, "{said}");
+    assert!(missing.contains(&&"way/120".to_owned()), "{missing:?}");
+    for kept in ["way/119", "way/121"] {
+        assert!(held.contains(kept), "zoom 16 lacks {kept}");
+    }
+}
+
+/// No feature of Example City is too narrow for the tiles.
+#[test]
+fn where_zoom_16_lacks_no_feature_the_command_says_so() {
+    let output = build(&list("none-missing.txt", "Example City\n"));
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(said.ends_with("\nzoom 16 lacks 0 of them\n"), "{said}");
+    assert!(reported_missing(&said).is_empty(), "{said}");
+}
+
+/// tylertoo is made to build Example City's tiles from Example West's features,
+/// so that they hold none of Example City's.
+#[test]
+fn missing_features_are_reported_in_order_and_counted_by_type() {
+    let west = list("other-features.txt", "Example West\n");
+    let others = scratch("other-features.parquet");
+    let output = command(&EXTRACT, &west)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "other-features",
+                "tiles",
+                &copying_input(&others),
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    assert!(output.status.success(), "the build of Example West failed");
+
+    let path = list("all-missing.txt", "Example City\n");
+    let given = built("all-missing-given.txt", "Example City\n");
+    let of_type = |osm_type: &str| -> Vec<String> {
+        let mut ids: Vec<i64> = given
+            .iter()
+            .filter(|feature| feature.osm_type == osm_type)
+            .map(|feature| feature.osm_id)
+            .collect();
+        ids.sort_unstable();
+        ids.iter().map(|id| format!("{osm_type}/{id}")).collect()
+    };
+    let [nodes, ways, relations] = ["node", "way", "relation"].map(of_type);
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_path_of(
+                "tylertoo",
+                "all-missing",
+                "tiles",
+                &format!(
+                    "for argument in \"$@\"; do case \"$argument\" in \
+                     *.parquet) cp '{}' \"$argument\";; esac; done; \"$real\" \"$@\"",
+                    others.display()
+                ),
+            ),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let counts = format!(
+        "\nzoom 16 lacks {} of them ({} nodes, {} ways, {} relations)\n",
+        given.len(),
+        nodes.len(),
+        ways.len(),
+        relations.len()
+    );
+    assert!(said.ends_with(&counts), "{said}");
+    assert_eq!(
+        reported_missing(&said),
+        [nodes, ways, relations].concat(),
+        "{said}"
+    );
+}
+
+/// The build could not tell what such tiles lack. In the first archive the tiles
+/// are cut off, and in the second the features do not say their `osm_type`,
+/// which tylertoo names their layers by instead.
+#[test]
+fn tiles_that_cannot_be_read_back_are_refused_and_the_earlier_output_left() {
+    for (name, leave, reason) in [
+        (
+            "cut-off",
+            "head -c 1000 \"$argument\" > \"$argument.part\"; mv \"$argument.part\" \"$argument\"",
+            "",
+        ),
+        (
+            "no-object",
+            "for argument in \"$@\"; do case \"$argument\" in \
+             *.parquet) input=\"$argument\";; esac; done; \
+             \"$real\" tiles --quiet --force --min-zoom=16 --max-zoom=16 \
+             --layer-column=osm_type \"$input\" \"$argument\"",
+            "a feature has no osm_type and osm_id of an OSM object",
+        ),
+    ] {
+        let (refused, path) = build_leaving_report(name, leave);
+        let said = assert_refused(&refused);
+        assert!(
+            said.contains(&format!("\nthe tiles cannot be read back: {reason}")),
+            "{name}: {said}"
+        );
+        let after = fs::read(output(&path)).expect("the earlier archive is still there");
+        assert_eq!(after, b"an earlier archive", "{name}: the earlier archive");
+    }
+}
+
+/// An object not uploaded to OSM yet has a negative id, which tylertoo writes as
+/// a value of another type than it does the others.
+#[test]
+fn a_feature_with_a_negative_id_is_found_at_zoom_16() {
+    let path = list("negative-id.txt", "Example City\n");
+    let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[0.05,0.05]},"properties":{"@type":"node","@id":-5,"@version":1,"@timestamp":1,"amenity":"bench"}}"#;
+    let output = command(&EXTRACT, &path)
+        .env(
+            "PATH",
+            stub_export_path("negative-id", &format!("echo '{feature}'")),
+        )
+        .output()
+        .expect("the command starts");
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert!(said.ends_with("\nzoom 16 lacks 0 of them\n"), "{said}");
 }
 
 /// A later tylertoo may name its counts otherwise, and the build could then not

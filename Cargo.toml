@@ -14,7 +14,9 @@ fast_hilbert = "2.1.0"
 geo = { version = "0.34.0", default-features = false }
 geo-types = "0.7.21"
 geojson = "1.0.0"
+mvt-reader = "2.5.0"
 parquet = { version = "60.2.0", default-features = false, features = ["arrow", "zstd"] }
+pmtiles = { version = "0.28.1", default-features = false, features = ["iter"] }
 quick-xml = { version = "0.43.0", features = ["serialize"] }
 serde = { version = "1.0.230", features = ["derive"] }
 tempfile = "3.27.0"
@@ -69,7 +71,3 @@ as_conversions = "warn"
 # https://doc.rust-lang.org/cargo/reference/lints.html#unused_dependencies
 [lints.cargo]
 unused_dependencies = "deny"
-
-[dev-dependencies]
-mvt-reader = "2.5.0"
-pmtiles = { version = "0.28.1", default-features = false, features = ["iter"] }

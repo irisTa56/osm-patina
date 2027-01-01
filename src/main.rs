@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::archive::{Archive, ArchiveError};
+use crate::archive::{Archive, ArchiveError, CLOSEST_ZOOM};
 use crate::area::{Area, AreaError};
 use crate::boundaries::{Refusal, SharedName};
 use crate::extract::{Cut, Extract, ExtractError};
@@ -185,13 +185,20 @@ impl Build {
             return Err(BuildError::NoFeature(left_out));
         }
         tell("building the tiles");
-        archive.build(&features)?;
+        let archive = archive.build(&features)?;
+        tell(format_args!("reading zoom {CLOSEST_ZOOM} back"));
+        let missing = archive.missing(&features)?;
+        archive.publish()?;
+        for object in missing.objects() {
+            tell(format_args!("zoom {CLOSEST_ZOOM} lacks {object}"));
+        }
         tell(left_out);
         tell(format_args!(
             "wrote {} features to {}",
             features.features(),
             self.output.display()
         ));
+        tell(missing);
         Ok(())
     }
 
