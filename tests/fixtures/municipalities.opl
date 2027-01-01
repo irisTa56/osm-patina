@@ -96,6 +96,21 @@ n136 v1 t2020-01-01T00:00:00Z Tindoor=door x0.08 y0.05
 n137 v1 t2020-01-01T00:00:00Z x0.07 y0.015
 n138 v1 t2020-01-01T00:00:00Z x0.071 y0.0150005
 n139 v1 t2020-01-01T00:00:00Z x0.072 y0.015
+# The corners of a square inside Example West, 1.1 cm on a side, which is the
+# precision of OSM's coordinates.
+n140 v1 t2020-01-01T00:00:00Z x-0.18 y0.08
+n141 v1 t2020-01-01T00:00:00Z x-0.1799999 y0.08
+n142 v1 t2020-01-01T00:00:00Z x-0.1799999 y0.0800001
+n143 v1 t2020-01-01T00:00:00Z x-0.18 y0.0800001
+# The corners of a triangle inside Example West, narrower than a step of a zoom
+# 16 tile's grid. Whether tylertoo drops one of its shape turns on where it
+# falls on the grid, and here it does.
+n144 v1 t2020-01-01T00:00:00Z x-0.17 y0.051
+n145 v1 t2020-01-01T00:00:00Z x-0.1699998 y0.0510001
+n146 v1 t2020-01-01T00:00:00Z x-0.1699997 y0.0510002
+# Two nodes at one position inside Example West.
+n147 v1 t2020-01-01T00:00:00Z x-0.1795 y0.08
+n148 v1 t2020-01-01T00:00:00Z x-0.1795 y0.08
 
 # Example City's boundary, in two halves tagged as one, the second a road as
 # well.
@@ -148,6 +163,11 @@ w116 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn130,n132,n131,n133,n130
 w117 v1 t2020-01-01T00:00:00Z Thighway=footway,indoor=footway Nn126,n127
 # A way inside Example City that is almost straight.
 w118 v1 t2020-01-01T00:00:00Z Thighway=footway Nn137,n138,n139
+# Ways inside Example West of hardly any size: the square, the triangle, and one
+# along the two nodes at one position.
+w119 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn140,n141,n142,n143,n140
+w120 v1 t2020-01-01T00:00:00Z Tbuilding=yes Nn144,n145,n146,n144
+w121 v1 t2020-01-01T00:00:00Z Thighway=footway Nn147,n148
 
 # Example City, with the ward inside it as a member. No boundary has its name:en
 # as its name.
